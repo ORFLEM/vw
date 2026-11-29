@@ -1,9 +1,8 @@
 #pragma once
 
 // vw's own image decoders: PNG, JPEG (baseline and progressive, 8 and 12
-// bit), WebP (lossy, lossless, alpha, first animation frame), GIF (first
-// frame), BMP, TGA, PSD (composite), Radiance HDR, binary PNM, and SVG drawn
-// with cairo.
+// bit), WebP and GIF (animated), BMP, TGA, PSD (composite), Radiance HDR,
+// binary PNM, and SVG drawn with cairo.
 
 #include <cstdint>
 #include <filesystem>
@@ -22,6 +21,9 @@ struct DecodedRaster {
   // Sixteen bits a channel, for sources with more than eight:
   // r | g << 16 | b << 32 | a << 48. When set, rgba is empty.
   std::vector<std::uint64_t> rgba16;
+  std::vector<std::vector<std::uint32_t>> next_frames;
+  std::vector<int> delays_ms;
+  int loops = 0;
 
   bool deep() const { return !rgba16.empty(); }
 };

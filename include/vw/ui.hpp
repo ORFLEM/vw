@@ -210,6 +210,7 @@ struct ImageProps {
   // scales a cached mipmap instead of resampling on the CPU. See ImageLoad.
   bool async = false;
   bool animated = false;
+  bool play = true;
   float radius = 0.0F;
   Color tint{1.0F, 1.0F, 1.0F, 1.0F};
   ImageEffect effect;

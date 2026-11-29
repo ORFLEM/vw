@@ -30,6 +30,7 @@ struct ImageLoad {
   // mipmap level that covers the size: every frame reuses the same pixels.
   // Slightly softer than the exact resample static images get.
   bool animated = false;
+  bool play = true;
 };
 
 // add_image for a file, with the loading choices above. False (nothing

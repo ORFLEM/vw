@@ -38,5 +38,6 @@ void set_next_frame_time(std::chrono::steady_clock::time_point time);
 bool animations_active();
 // Keeps rendering frames for one more refresh.
 void request_animation_continuation();
+std::chrono::steady_clock::time_point animation_time();
 
 }  // namespace vw

@@ -1003,7 +1003,65 @@ DecodedRaster decode_jpeg(std::span<const std::uint8_t> bytes) {
 }
 
 // ---------------------------------------------------------------------------
-// GIF: the first frame on its logical screen
+// GIF
+
+std::vector<std::int16_t> gif_indices(const std::vector<std::uint8_t>& data, int minimum, std::size_t pixels) {
+  std::vector<std::int16_t> indices(pixels, -1);
+  std::size_t written = 0;
+  std::array<std::int16_t, 4096> prefix{};
+  std::array<std::uint8_t, 4096> suffix{}, first{};
+  std::array<std::uint8_t, 4096> stack{};
+  const int clear = 1 << minimum, end = clear + 1;
+  for (int i = 0; i < clear; ++i) {
+    prefix[static_cast<std::size_t>(i)] = -1;
+    suffix[static_cast<std::size_t>(i)] = first[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(i);
+  }
+  int size = minimum + 1, next = clear + 2, previous = -1;
+  std::size_t bit = 0;
+  const auto emit = [&](int code) {
+    std::size_t depth = 0;
+    for (int c = code; c >= 0 && depth < stack.size(); c = prefix[static_cast<std::size_t>(c)])
+      stack[depth++] = suffix[static_cast<std::size_t>(c)];
+    while (depth > 0 && written < pixels) indices[written++] = stack[--depth];
+  };
+  while (written < pixels && bit + static_cast<std::size_t>(size) <= data.size() * 8) {
+    int code = 0;
+    for (int i = 0; i < size; ++i, ++bit)
+      code |= ((data[bit >> 3U] >> (bit & 7U)) & 1) << i;
+    if (code == clear) {
+      size = minimum + 1;
+      next = clear + 2;
+      previous = -1;
+      continue;
+    }
+    if (code == end) break;
+    if (previous < 0) {
+      if (code >= clear) break;
+      emit(code);
+      previous = code;
+      continue;
+    }
+    if (code < next) {
+      if (next < 4096) {
+        prefix[static_cast<std::size_t>(next)] = static_cast<std::int16_t>(previous);
+        suffix[static_cast<std::size_t>(next)] = first[static_cast<std::size_t>(code)];
+        first[static_cast<std::size_t>(next)] = first[static_cast<std::size_t>(previous)];
+        ++next;
+      }
+    } else if (code == next && next < 4096) {
+      prefix[static_cast<std::size_t>(next)] = static_cast<std::int16_t>(previous);
+      suffix[static_cast<std::size_t>(next)] = first[static_cast<std::size_t>(previous)];
+      first[static_cast<std::size_t>(next)] = first[static_cast<std::size_t>(previous)];
+      ++next;
+    } else {
+      break;
+    }
+    emit(code);
+    previous = code;
+    if (next == (1 << size) && size < 12) ++size;
+  }
+  return indices;
+}
 
 DecodedRaster decode_gif(std::span<const std::uint8_t> bytes) {
   Reader reader(bytes);
@@ -1024,123 +1082,122 @@ DecodedRaster decode_gif(std::span<const std::uint8_t> bytes) {
   const auto skip_blocks = [&] {
     while (const unsigned size = reader.u8()) reader.skip(size);
   };
+  constexpr std::size_t max_animation_pixels = 1ULL << 26;
+
+  DecodedRaster image;
+  std::vector<std::uint32_t> canvas;
+  unsigned canvas_width = 0, canvas_height = 0;
   int transparent = -1;
-  for (;;) {
-    const unsigned block = reader.u8();
-    if (block == 0x21) {
-      const unsigned label = reader.u8();
-      if (label == 0xF9) {
-        const unsigned size = reader.u8();
-        const std::uint8_t* data = reader.take(size);
-        if (size >= 4 && (data[0] & 1U) != 0) transparent = data[3];
-      }
-      skip_blocks();
-      continue;
-    }
-    if (block == 0x3B) fail("GIF has no image");
-    if (block != 0x2C) fail("corrupt GIF");
-
-    const unsigned left = reader.le16(), top = reader.le16();
-    const unsigned frame_width = reader.le16(), frame_height = reader.le16();
-    const unsigned frame_flags = reader.u8();
-    std::array<std::uint32_t, 256> palette = global;
-    if ((frame_flags & 0x80U) != 0) {
-      const unsigned count = 2U << (frame_flags & 7U);
-      for (unsigned i = 0; i < count; ++i) {
-        const unsigned r = reader.u8(), g = reader.u8(), b = reader.u8();
-        palette[i] = pack_rgba(r, g, b);
-      }
-    }
-    const int minimum = reader.u8();
-    if (minimum < 1 || minimum > 11) fail("corrupt GIF");
-    std::vector<std::uint8_t> data;
-    while (const unsigned size = reader.u8()) {
-      const std::uint8_t* chunk = reader.take(size);
-      data.insert(data.end(), chunk, chunk + size);
-    }
-
-    DecodedRaster image = blank_raster(screen_width != 0 ? screen_width : left + frame_width,
-                                       screen_height != 0 ? screen_height : top + frame_height);
-    const std::size_t frame_pixels = static_cast<std::size_t>(frame_width) * frame_height;
-    if (frame_pixels > (1ULL << 28)) fail("image is too large");
-    std::vector<std::int16_t> indices(frame_pixels, -1);
-    std::size_t written = 0;
-
-    // LZW, codes read least significant bit first.
-    std::array<std::int16_t, 4096> prefix{};
-    std::array<std::uint8_t, 4096> suffix{}, first{};
-    std::array<std::uint8_t, 4096> stack{};
-    const int clear = 1 << minimum, end = clear + 1;
-    for (int i = 0; i < clear; ++i) {
-      prefix[static_cast<std::size_t>(i)] = -1;
-      suffix[static_cast<std::size_t>(i)] = first[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(i);
-    }
-    int size = minimum + 1, next = clear + 2, previous = -1;
-    std::size_t bit = 0;
-    const auto emit = [&](int code) {
-      std::size_t depth = 0;
-      for (int c = code; c >= 0 && depth < stack.size(); c = prefix[static_cast<std::size_t>(c)])
-        stack[depth++] = suffix[static_cast<std::size_t>(c)];
-      while (depth > 0 && written < frame_pixels) indices[written++] = stack[--depth];
-    };
-    while (written < frame_pixels && bit + static_cast<std::size_t>(size) <= data.size() * 8) {
-      int code = 0;
-      for (int i = 0; i < size; ++i, ++bit)
-        code |= ((data[bit >> 3U] >> (bit & 7U)) & 1) << i;
-      if (code == clear) {
-        size = minimum + 1;
-        next = clear + 2;
-        previous = -1;
-        continue;
-      }
-      if (code == end) break;
-      if (previous < 0) {
-        if (code >= clear) break;
-        emit(code);
-        previous = code;
-        continue;
-      }
-      if (code < next) {
-        if (next < 4096) {
-          prefix[static_cast<std::size_t>(next)] = static_cast<std::int16_t>(previous);
-          suffix[static_cast<std::size_t>(next)] = first[static_cast<std::size_t>(code)];
-          first[static_cast<std::size_t>(next)] = first[static_cast<std::size_t>(previous)];
-          ++next;
+  unsigned disposal = 0;
+  int delay = 0;
+  std::size_t frames = 0;
+  try {
+    for (;;) {
+      const unsigned block = reader.u8();
+      if (block == 0x21) {
+        const unsigned label = reader.u8();
+        if (label == 0xF9) {
+          const unsigned size = reader.u8();
+          const std::uint8_t* data = reader.take(size);
+          if (size >= 4) {
+            transparent = (data[0] & 1U) != 0 ? data[3] : -1;
+            disposal = (data[0] >> 2U) & 7U;
+            delay = (data[1] | data[2] << 8) * 10;
+          }
+        } else if (label == 0xFF) {
+          const unsigned size = reader.u8();
+          const std::uint8_t* name = reader.take(size);
+          const bool looping = size == 11 && (std::memcmp(name, "NETSCAPE2.0", 11) == 0 ||
+                                              std::memcmp(name, "ANIMEXTS1.0", 11) == 0);
+          while (const unsigned sub = reader.u8()) {
+            const std::uint8_t* data = reader.take(sub);
+            if (looping && sub >= 3 && data[0] == 1) image.loops = data[1] | data[2] << 8;
+          }
+          continue;
         }
-      } else if (code == next && next < 4096) {
-        prefix[static_cast<std::size_t>(next)] = static_cast<std::int16_t>(previous);
-        suffix[static_cast<std::size_t>(next)] = first[static_cast<std::size_t>(previous)];
-        first[static_cast<std::size_t>(next)] = first[static_cast<std::size_t>(previous)];
-        ++next;
-      } else {
+        skip_blocks();
+        continue;
+      }
+      if (block == 0x3B) break;
+      if (block != 0x2C) fail("corrupt GIF");
+
+      const unsigned left = reader.le16(), top = reader.le16();
+      const unsigned frame_width = reader.le16(), frame_height = reader.le16();
+      const unsigned frame_flags = reader.u8();
+      std::array<std::uint32_t, 256> palette = global;
+      if ((frame_flags & 0x80U) != 0) {
+        const unsigned count = 2U << (frame_flags & 7U);
+        for (unsigned i = 0; i < count; ++i) {
+          const unsigned r = reader.u8(), g = reader.u8(), b = reader.u8();
+          palette[i] = pack_rgba(r, g, b);
+        }
+      }
+      const int minimum = reader.u8();
+      if (minimum < 1 || minimum > 11) fail("corrupt GIF");
+      std::vector<std::uint8_t> data;
+      while (const unsigned size = reader.u8()) {
+        const std::uint8_t* chunk = reader.take(size);
+        data.insert(data.end(), chunk, chunk + size);
+      }
+
+      if (frames == 0) {
+        image = [&] {
+          DecodedRaster blank = blank_raster(screen_width != 0 ? screen_width : left + frame_width,
+                                             screen_height != 0 ? screen_height : top + frame_height);
+          blank.loops = image.loops;
+          return blank;
+        }();
+        canvas_width = static_cast<unsigned>(image.width);
+        canvas_height = static_cast<unsigned>(image.height);
+        canvas = std::move(image.rgba);
+      } else if ((frames + 1) * canvas.size() > max_animation_pixels) {
         break;
       }
-      emit(code);
-      previous = code;
-      if (next == (1 << size) && size < 12) ++size;
-    }
+      const std::size_t frame_pixels = static_cast<std::size_t>(frame_width) * frame_height;
+      if (frame_pixels > (1ULL << 28)) fail("image is too large");
+      const auto indices = gif_indices(data, minimum, frame_pixels);
 
-    std::vector<unsigned> rows(frame_height);
-    if ((frame_flags & 0x40U) != 0) {
-      unsigned row = 0;
-      for (const auto& [start, step] : {std::pair{0U, 8U}, std::pair{4U, 8U}, std::pair{2U, 4U}, std::pair{1U, 2U}})
-        for (unsigned y = start; y < frame_height; y += step) rows[row++] = y;
-    } else {
-      for (unsigned y = 0; y < frame_height; ++y) rows[y] = y;
-    }
-    const auto canvas_width = static_cast<unsigned>(image.width);
-    const auto canvas_height = static_cast<unsigned>(image.height);
-    for (unsigned row = 0; row < frame_height; ++row) {
-      const unsigned y = top + rows[row];
-      if (y >= canvas_height) continue;
-      for (unsigned x = 0; x < frame_width; ++x) {
-        const int index = indices[static_cast<std::size_t>(row) * frame_width + x];
-        if (index < 0 || index == transparent || left + x >= canvas_width) continue;
-        image.rgba[static_cast<std::size_t>(y) * canvas_width + left + x] = palette[static_cast<std::size_t>(index)];
+      std::vector<unsigned> rows(frame_height);
+      if ((frame_flags & 0x40U) != 0) {
+        unsigned row = 0;
+        for (const auto& [start, step] : {std::pair{0U, 8U}, std::pair{4U, 8U}, std::pair{2U, 4U}, std::pair{1U, 2U}})
+          for (unsigned y = start; y < frame_height; y += step) rows[row++] = y;
+      } else {
+        for (unsigned y = 0; y < frame_height; ++y) rows[y] = y;
       }
+      std::vector<std::uint32_t> saved;
+      if (disposal == 3) saved = canvas;
+      for (unsigned row = 0; row < frame_height; ++row) {
+        const unsigned y = top + rows[row];
+        if (y >= canvas_height) continue;
+        for (unsigned x = 0; x < frame_width; ++x) {
+          const int index = indices[static_cast<std::size_t>(row) * frame_width + x];
+          if (index < 0 || index == transparent || left + x >= canvas_width) continue;
+          canvas[static_cast<std::size_t>(y) * canvas_width + left + x] = palette[static_cast<std::size_t>(index)];
+        }
+      }
+      if (frames == 0) image.rgba = canvas;
+      else image.next_frames.push_back(canvas);
+      image.delays_ms.push_back(delay <= 10 ? 100 : delay);
+      ++frames;
+
+      if (disposal == 2) {
+        for (unsigned y = top; y < std::min(canvas_height, top + frame_height); ++y)
+          for (unsigned x = left; x < std::min(canvas_width, left + frame_width); ++x)
+            canvas[static_cast<std::size_t>(y) * canvas_width + x] = 0;
+      } else if (disposal == 3) {
+        canvas = std::move(saved);
+      }
+      transparent = -1;
+      disposal = 0;
+      delay = 0;
     }
-    return image;
+  } catch (const std::runtime_error&) {
+    if (frames == 0) throw;
   }
+  if (frames == 0) fail("GIF has no image");
+  if (frames == 1) image.delays_ms.clear();
+  return image;
 }
 
 // ---------------------------------------------------------------------------

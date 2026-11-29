@@ -204,4 +204,5 @@ bool animations_active() {
   return active;
 }
 void request_animation_continuation() { active = true; }
+Clock::time_point animation_time() { return frame_now.value_or(Clock::now()); }
 }  // namespace vw

@@ -423,7 +423,7 @@ Widget Ui::image(const ImageProps& props) {
         : std::filesystem::path(props.path);
     if (source.empty()) throw std::runtime_error("icon was not found: " + props.icon);
     if (!add_image(scene_, source, props.width, props.height, style, props.fit,
-                   ImageLoad{props.async, props.animated}, &size)) {
+                   ImageLoad{props.async, props.animated, props.play}, &size)) {
       // Still decoding: the box is kept, with nothing in it yet.
       Rectangle carrier = style;
       carrier.width = size.first;

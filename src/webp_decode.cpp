@@ -1262,26 +1262,74 @@ DecodedRaster decode_webp(std::span<const std::uint8_t> bytes) {
   extended.skip(4);
   const std::uint32_t canvas_width = extended.le24() + 1;
   const std::uint32_t canvas_height = extended.le24() + 1;
-  for (const Chunk& chunk : chunks) {
-    if (chunk.kind != chunk_id("ANMF")) continue;
-    // An animation shows its first frame on a transparent canvas.
-    Reader frame_header(chunk.data);
-    const std::uint32_t left = frame_header.le24() * 2;
-    const std::uint32_t top = frame_header.le24() * 2;
-    frame_header.skip(10);
-    const DecodedRaster frame = decode_frame(read_chunks(chunk.data.subspan(16)));
-    DecodedRaster canvas = blank_raster(canvas_width, canvas_height);
-    for (int y = 0; y < frame.height; ++y) {
-      const std::uint64_t cy = top + static_cast<std::uint64_t>(y);
-      if (cy >= canvas_height) break;
-      for (int x = 0; x < frame.width; ++x) {
-        const std::uint64_t cx = left + static_cast<std::uint64_t>(x);
-        if (cx >= canvas_width) break;
-        canvas.rgba[cy * canvas_width + cx] =
-            frame.rgba[static_cast<std::size_t>(y) * static_cast<std::size_t>(frame.width) + static_cast<std::size_t>(x)];
+  int loops = 0;
+  for (const Chunk& chunk : chunks)
+    if (chunk.kind == chunk_id("ANIM") && chunk.data.size() >= 6) loops = chunk.data[4] | chunk.data[5] << 8;
+
+  constexpr std::size_t max_animation_pixels = 1ULL << 26;
+  DecodedRaster image;
+  std::vector<std::uint32_t> canvas;
+  std::size_t frames = 0;
+  try {
+    for (const Chunk& chunk : chunks) {
+      if (chunk.kind != chunk_id("ANMF")) continue;
+      if (frames == 0) {
+        image = blank_raster(canvas_width, canvas_height);
+        image.loops = loops;
+        canvas = std::move(image.rgba);
+      } else if ((frames + 1) * canvas.size() > max_animation_pixels) {
+        break;
       }
+      Reader header(chunk.data);
+      const std::uint32_t left = header.le24() * 2;
+      const std::uint32_t top = header.le24() * 2;
+      header.skip(6);
+      const std::uint32_t duration = header.le24();
+      const unsigned flags = header.u8();
+      const bool blend = (flags & 2U) == 0;
+      const bool dispose = (flags & 1U) != 0;
+      const DecodedRaster frame = decode_frame(read_chunks(chunk.data.subspan(16)));
+      const std::uint64_t right = std::min<std::uint64_t>(canvas_width, left + static_cast<std::uint64_t>(frame.width));
+      const std::uint64_t bottom = std::min<std::uint64_t>(canvas_height, top + static_cast<std::uint64_t>(frame.height));
+      for (std::uint64_t cy = top; cy < bottom; ++cy) {
+        for (std::uint64_t cx = left; cx < right; ++cx) {
+          const std::uint32_t src = frame.rgba[(cy - top) * static_cast<std::uint64_t>(frame.width) + (cx - left)];
+          std::uint32_t& dst = canvas[cy * canvas_width + cx];
+          const std::uint32_t sa = src >> 24U;
+          if (!blend || sa == 255) {
+            dst = src;
+            continue;
+          }
+          if (sa == 0) continue;
+          const std::uint32_t da = dst >> 24U;
+          const std::uint32_t weight = da * (255 - sa) / 255;
+          const std::uint32_t alpha = sa + weight;
+          if (alpha == 0) {
+            dst = 0;
+            continue;
+          }
+          std::uint32_t out = alpha << 24U;
+          for (unsigned shift = 0; shift < 24; shift += 8) {
+            const std::uint32_t sc = (src >> shift) & 255U, dc = (dst >> shift) & 255U;
+            out |= ((sc * sa + dc * weight + alpha / 2) / alpha) << shift;
+          }
+          dst = out;
+        }
+      }
+      if (frames == 0) image.rgba = canvas;
+      else image.next_frames.push_back(canvas);
+      image.delays_ms.push_back(duration <= 10 ? 100 : static_cast<int>(duration));
+      ++frames;
+      if (dispose)
+        for (std::uint64_t cy = top; cy < bottom; ++cy)
+          for (std::uint64_t cx = left; cx < right; ++cx) canvas[cy * canvas_width + cx] = 0;
     }
-    return canvas;
+  } catch (const std::runtime_error&) {
+    if (frames == 0) throw;
+  }
+  if (frames > 0) {
+    if (frames == 1) image.delays_ms.clear();
+    return image;
   }
   return decode_frame(chunks);
 }

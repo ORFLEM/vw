@@ -1,8 +1,10 @@
 #include "vw/image.hpp"
+#include "vw/animation.hpp"
 #include "image_decode.hpp"
 #include "image_decode_internal.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
@@ -45,6 +47,9 @@ struct DecodedImage {
   // smallest one that still covers the target, so an animated size costs
   // the target's pixels rather than the whole image's.
   std::vector<Level> mips;
+  std::vector<std::shared_ptr<const DecodedImage>> frames;
+  std::vector<int> delays_ms;
+  int loops = 0;
 };
 
 // The 2x2 average of a level, edges repeated for odd sizes.
@@ -160,6 +165,17 @@ std::shared_ptr<const DecodedImage> decode_image(const std::filesystem::path& pa
   if (raster.deep()) decoded->rgba16 = std::make_shared<const std::vector<std::uint64_t>>(std::move(raster.rgba16));
   else decoded->rgba = std::make_shared<const std::vector<std::uint32_t>>(std::move(raster.rgba));
   decoded->mips = build_mips({decoded->width, decoded->height, decoded->rgba, decoded->rgba16});
+  decoded->delays_ms = std::move(raster.delays_ms);
+  decoded->loops = raster.loops;
+  for (auto& pixels : raster.next_frames) {
+    auto frame = std::make_shared<DecodedImage>();
+    frame->modified = modified;
+    frame->width = raster.width;
+    frame->height = raster.height;
+    frame->rgba = std::make_shared<const std::vector<std::uint32_t>>(std::move(pixels));
+    frame->mips = build_mips({frame->width, frame->height, frame->rgba, {}});
+    decoded->frames.push_back(std::move(frame));
+  }
   // Huge photos keep only their smaller levels in the cache: a 100 MB decode
   // would cost memory, while re-decoding on every new size made animated
   // wallpaper cards stutter.
@@ -543,7 +559,7 @@ std::pair<float, float> add_image(Scene& scene, const Bitmap& bitmap,
   });
   if (found == cache.end()) {
     const DecodedImage source{static_cast<int>(bitmap.width), static_cast<int>(bitmap.height), {}, pixels,
-                              bitmap.rgba16, {}};
+                              bitmap.rgba16, {}, {}, {}, 0};
     if (cache.size() >= 16) cache.erase(cache.begin());
     cache.push_back({pixels, bitmap.rgba16, width, height, fit, fit_image(source, width, height, fit)});
   }
@@ -558,6 +574,31 @@ std::pair<float, float> add_image(Scene& scene, const std::filesystem::path& pat
   std::pair<float, float> size;
   add_image(scene, path, width, height, style, fit, {}, &size);
   return size;
+}
+
+const DecodedImage& playing_frame(const DecodedImage& image) {
+  if (image.frames.empty() || image.delays_ms.size() != image.frames.size() + 1) return image;
+  static std::mutex mutex;
+  static std::unordered_map<const DecodedImage*, std::chrono::steady_clock::time_point> started;
+  const auto now = animation_time();
+  std::chrono::steady_clock::time_point start;
+  {
+    std::lock_guard lock(mutex);
+    if (started.size() > 256) started.clear();
+    start = started.try_emplace(&image, now).first->second;
+  }
+  long long total = 0;
+  for (const int delay : image.delays_ms) total += delay;
+  const long long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
+  if (total <= 0) return image;
+  if (image.loops > 0 && elapsed >= total * image.loops) return *image.frames.back();
+  request_animation_continuation();
+  long long at = elapsed % total;
+  for (std::size_t index = 0; index < image.delays_ms.size(); ++index) {
+    if (at < image.delays_ms[index]) return index == 0 ? image : *image.frames[index - 1];
+    at -= image.delays_ms[index];
+  }
+  return *image.frames.back();
 }
 
 bool add_image(Scene& scene, const std::filesystem::path& path, float width, float height,
@@ -577,7 +618,14 @@ bool add_image(Scene& scene, const std::filesystem::path& path, float width, flo
       return false;
     }
   }
-  if (load.animated) return push(animated_fit(*decode_image(path, width, height), width, height, fit));
+  if (load.animated) {
+    const auto decoded = decode_image(path, width, height);
+    return push(animated_fit(load.play ? playing_frame(*decoded) : *decoded, width, height, fit));
+  }
+  if (load.play) {
+    const auto decoded = decode_image(path, width, height);
+    if (!decoded->frames.empty()) return push(animated_fit(playing_frame(*decoded), width, height, fit));
+  }
 
   const bool sized = width > 0 || height > 0;
   std::string key;
