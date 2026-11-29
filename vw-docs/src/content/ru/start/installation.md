@@ -90,7 +90,7 @@ pkgs = import nixpkgs { inherit system; overlays = [ vw.overlays.default ]; };
 | Библиотека | Для чего |
 | --- | --- |
 | загрузчик и заголовки Vulkan | отрисовка |
-| freetype, fontconfig, harfbuzz, pango(cairo) | текст |
+| freetype, fontconfig, harfbuzz | текст |
 | cairo | отрисовка SVG и canvas |
 | pipewire | звук |
 | libxkbcommon | клавиатуры |

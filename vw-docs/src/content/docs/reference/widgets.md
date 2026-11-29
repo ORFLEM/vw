@@ -54,6 +54,7 @@ Two stops along an axis is what rectangles do; for angles, more stops or radial 
 | `max_width`, `max_lines` | wrap within a width; `0` lines is unlimited |
 | `align` | `start`, `center`, `end` |
 | `ellipsize` | `none`, `start`, `middle`, `end` |
+| `direction` | `auto` (from the first strong letter), `ltr`, `rtl` |
 
 The returned widget has the text's logical size, ready for centring with `ui.move`.
 

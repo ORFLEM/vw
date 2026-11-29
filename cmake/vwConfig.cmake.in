@@ -9,7 +9,7 @@ if(VW_STATIC)
   find_dependency(Vulkan)
   find_dependency(PkgConfig)
   foreach(module "FREETYPE freetype2" "FONTCONFIG fontconfig" "HARFBUZZ harfbuzz"
-                 "PIPEWIRE libpipewire-0.3" "XKBCOMMON xkbcommon" "PANGOCAIRO pangocairo" "CAIRO cairo")
+                 "PIPEWIRE libpipewire-0.3" "XKBCOMMON xkbcommon" "CAIRO cairo")
     separate_arguments(module)
     list(GET module 0 prefix)
     list(GET module 1 name)

@@ -184,6 +184,7 @@ struct TextProps {
   int max_lines = 0;
   std::string align = "start";      // start, center, end
   std::string ellipsize = "end";    // none, start, middle, end
+  std::string direction = "auto";   // auto, ltr, rtl
   // false for text that moves slowly (marquees, tickers): it is rasterized
   // at quarter-pixel offsets, so it glides instead of stepping a pixel at a
   // time, and stays as sharp as snapped text.

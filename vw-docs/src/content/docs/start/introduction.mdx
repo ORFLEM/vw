@@ -16,7 +16,7 @@ vw is a C++23 library, `libvw`, plus an optional Lua frontend. You write a **bui
 
 **Immediate mode, retained where it matters.** A build function runs again after input, after an event source fires and on the surface's refresh interval. There is no widget tree to keep in sync. Anything that must outlive a rebuild — text field contents, scroll offsets, tweens, hover state — is keyed by an id and kept for you.
 
-**A GPU rasteriser of its own.** Rectangles with per-corner radii, borders and gradients, shaped text (Pango and HarfBuzz), images with tint, hue and polygon masks, and your own SPIR-V compute shaders are all drawn by Vulkan compute into a linear dma-buf. Unchanged scenes are not rendered again.
+**A GPU rasteriser of its own.** Rectangles with per-corner radii, borders and gradients, shaped text (HarfBuzz, with vw's own bidi and line breaking), images with tint, hue and polygon masks, and your own SPIR-V compute shaders are all drawn by Vulkan compute into a linear dma-buf. Unchanged scenes are not rendered again.
 
 **Services as event sources.** Notifications (vw is the daemon), MPRIS, PipeWire, NetworkManager, BlueZ, UPower, backlights, the system tray, Hyprland and zwwm each expose an event fd. Hand it to the loop and your surfaces rebuild only when something changed.
 

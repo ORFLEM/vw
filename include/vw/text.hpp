@@ -15,6 +15,7 @@ struct TextOptions {
   std::string_view align = "start";
   std::string_view ellipsize = "end";
   bool pixel_snap = true;
+  std::string_view direction = "auto";
 };
 
 struct CaretStop {
@@ -25,7 +26,7 @@ struct CaretStop {
 // Caret positions at every character boundary of one unwrapped line,
 // including the end of the text, laid out exactly as add_text draws it.
 std::vector<CaretStop> caret_stops(std::string_view text, std::string_view font, float size,
-                                   int weight);
+                                   int weight, std::string_view direction = "auto");
 
 std::pair<float, float> add_text(Scene& scene, std::string_view text,
                                  std::string_view font, float size, int weight,

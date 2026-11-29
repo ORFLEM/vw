@@ -4,7 +4,7 @@
 
 #include <quickjs.h>
 #include <cairo.h>
-#include <pango/pangocairo.h>
+#include "text_engine.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -22,6 +22,20 @@
 namespace vw {
 namespace {
 using Clock = std::chrono::steady_clock;
+
+class CairoOutline final : public detail::OutlineSink {
+ public:
+  explicit CairoOutline(cairo_t* cairo) : cairo_(cairo) {}
+  void move_to(double x, double y) override { cairo_move_to(cairo_, x, y); }
+  void line_to(double x, double y) override { cairo_line_to(cairo_, x, y); }
+  void cubic_to(double x1, double y1, double x2, double y2, double x, double y) override {
+    cairo_curve_to(cairo_, x1, y1, x2, y2, x, y);
+  }
+  void close() override { cairo_close_path(cairo_); }
+
+ private:
+  cairo_t* cairo_;
+};
 
 // QuickJS spells JS_UNDEFINED as a C compound literal; keep that C here.
 JSValue undefined_value() {
@@ -245,7 +259,7 @@ class Canvas {
                                  join == "bevel" ? CAIRO_LINE_JOIN_BEVEL : CAIRO_LINE_JOIN_MITER);
     }
   }
-  PangoLayout* text_layout(JSValueConst object, const std::string& text) {
+  detail::TextLayout text_layout(JSValueConst object, const std::string& text) {
     const auto font = property(object, "font");
     static const std::regex pattern(R"(^\s*(.*?)\s*([0-9]+(?:\.[0-9]+)?)px\s+(.+)$)");
     std::smatch match;
@@ -256,16 +270,15 @@ class Canvas {
     std::string family = match[3].str();
     if (family.size() > 1 && (family.front() == '\'' || family.front() == '"') && family.back() == family.front())
       family = family.substr(1, family.size() - 2);
-    PangoFontDescription* description = pango_font_description_new();
-    pango_font_description_set_family(description, family.c_str());
-    pango_font_description_set_absolute_size(description, size * PANGO_SCALE);
-    if (style.find("bold") != std::string::npos) pango_font_description_set_weight(description, PANGO_WEIGHT_BOLD);
-    if (style.find("italic") != std::string::npos) pango_font_description_set_style(description, PANGO_STYLE_ITALIC);
-    PangoLayout* layout = pango_cairo_create_layout(cairo_);
-    pango_layout_set_font_description(layout, description);
-    pango_layout_set_text(layout, text.c_str(), static_cast<int>(text.size()));
-    pango_font_description_free(description);
-    return layout;
+    detail::FontSpec spec;
+    spec.family = family;
+    spec.size = static_cast<float>(size);
+    if (style.find("bold") != std::string::npos) spec.weight = 200;  // FC_WEIGHT_BOLD
+    spec.italic = style.find("italic") != std::string::npos ||
+                  style.find("oblique") != std::string::npos;
+    detail::LayoutOptions options;
+    options.ellipsize = detail::TextEllipsize::none;
+    return detail::layout_text(text, spec, options);
   }
   static JSValue host(JSContext* context, JSValueConst object, int argc,
                        JSValueConst* argv, int operation) {
@@ -349,10 +362,9 @@ class Canvas {
           const double x = operation == measure_text ? 0 : number(1);
           const double y = operation == measure_text ? 0 : number(2);
           if (operation != measure_text) self->paint(object, operation == stroke_text);
-          PangoLayout* layout = self->text_layout(object, content);
-          int w = 0, h = 0; pango_layout_get_pixel_size(layout, &w, &h);
+          const detail::TextLayout layout = self->text_layout(object, content);
+          const double w = std::ceil(layout.width), h = std::ceil(layout.height);
           if (operation == measure_text) {
-            g_object_unref(layout);
             JSValue result = JS_NewObject(context);
             JS_SetPropertyStr(context, result, "width", JS_NewFloat64(context, w));
             return result;
@@ -362,13 +374,13 @@ class Canvas {
           const double left = align == "center" ? x - w / 2.0 :
                               align == "right" || align == "end" ? x - w : x;
           const double top = baseline == "top" ? y : baseline == "middle" ? y - h / 2.0 :
-                             baseline == "bottom" ? y - h : y - pango_layout_get_baseline(layout) / static_cast<double>(PANGO_SCALE);
+                             baseline == "bottom" ? y - h : y - layout.first_baseline();
           cairo_path_t* path = cairo_copy_path(cairo);
-          cairo_new_path(cairo); cairo_move_to(cairo, left, top);
-          pango_cairo_layout_path(cairo, layout);
+          cairo_new_path(cairo);
+          CairoOutline sink(cairo);
+          detail::outline_layout(layout, left, top, sink);
           if (operation == fill_text) cairo_fill(cairo); else cairo_stroke(cairo);
           cairo_new_path(cairo); cairo_append_path(cairo, path); cairo_path_destroy(path);
-          g_object_unref(layout);
           break;
         }
         default: throw std::invalid_argument("unknown canvas operation");

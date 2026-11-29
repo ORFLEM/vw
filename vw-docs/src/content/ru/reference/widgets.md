@@ -54,6 +54,7 @@ ui.rectangle({.width = 320, .height = 120, .radius = 24,
 | `max_width`, `max_lines` | перенос в пределах ширины; `0` строк — без ограничения |
 | `align` | `start`, `center`, `end` |
 | `ellipsize` | `none`, `start`, `middle`, `end` |
+| `direction` | `auto` (по первой сильной букве), `ltr`, `rtl` |
 
 Возвращённый виджет имеет логический размер текста — готов к центрированию через `ui.move`.
 

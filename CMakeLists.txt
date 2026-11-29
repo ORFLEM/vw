@@ -20,7 +20,6 @@ pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
 pkg_check_modules(HARFBUZZ REQUIRED IMPORTED_TARGET harfbuzz)
 pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
-pkg_check_modules(PANGOCAIRO REQUIRED IMPORTED_TARGET pangocairo)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET cairo)
 find_program(GLSLC glslc REQUIRED)
 
@@ -62,6 +61,8 @@ add_custom_target(vw-protocol-headers DEPENDS "${VW_WLR_LAYER_HEADER}")
 # a host tool with no dependencies, exported as vw::shaderc.
 add_executable(vw-shaderc tools/vw-shaderc.cpp src/vws.cpp)
 add_executable(vw::shaderc ALIAS vw-shaderc)
+add_executable(vw-unicodegen EXCLUDE_FROM_ALL tools/vw-unicodegen.cpp)
+target_compile_features(vw-unicodegen PRIVATE cxx_std_23)
 set_target_properties(vw-shaderc PROPERTIES EXPORT_NAME shaderc)
 target_compile_features(vw-shaderc PRIVATE cxx_std_23)
 target_compile_options(vw-shaderc PRIVATE -Wall -Wextra -Wpedantic)
@@ -125,6 +126,9 @@ add_library(vw_core ${VW_LIBRARY_TYPE}
   src/scene.cpp
   src/svg.cpp
   src/text.cpp
+  src/text_engine.cpp
+  src/bidi.cpp
+  src/linebreak.cpp
   src/tray.cpp
   src/ui.cpp
   src/upower.cpp
@@ -157,7 +161,6 @@ target_link_libraries(vw_core
     PkgConfig::HARFBUZZ
     PkgConfig::PIPEWIRE
     PkgConfig::XKBCOMMON
-    PkgConfig::PANGOCAIRO
     PkgConfig::CAIRO
     ${PAM_LIBRARY}
     ${QUICKJS_LIBRARY}

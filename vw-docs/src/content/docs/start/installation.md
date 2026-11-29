@@ -90,7 +90,7 @@ You need a C++23 compiler (clang is what vw is developed with), CMake, Ninja, `p
 | Library | Used for |
 | --- | --- |
 | Vulkan loader and headers | rendering |
-| freetype, fontconfig, harfbuzz, pango(cairo) | text |
+| freetype, fontconfig, harfbuzz | text |
 | cairo | SVG drawing and canvases |
 | pipewire | audio |
 | libxkbcommon | keyboards |
