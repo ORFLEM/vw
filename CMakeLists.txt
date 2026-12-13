@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.25)
 
 project(vw VERSION 0.1.0 LANGUAGES C CXX)
 
+option(VW_ENABLE_SOFTWARE_FALLBACK "Present software Vulkan frames with Wayland shared memory" OFF)
+
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -171,6 +173,9 @@ if(VW_STATIC)
 endif()
 # Built-in shaders are #embed-ed into renderer.cpp; VW_SHADER_DIR can point
 # at newer .vws files while working on them.
+if(VW_ENABLE_SOFTWARE_FALLBACK)
+  target_compile_definitions(vw_core PRIVATE VW_ENABLE_SOFTWARE_FALLBACK=1)
+endif()
 target_compile_definitions(vw_core PRIVATE VW_VERSION="${PROJECT_VERSION}"
   # Shaders compiled at runtime find <vw/shader.glsl> here.
   VW_SHADER_INCLUDE_DIRS="${CMAKE_CURRENT_SOURCE_DIR}/include:${CMAKE_INSTALL_FULL_INCLUDEDIR}")

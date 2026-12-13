@@ -99,7 +99,7 @@ class WaylandWidget {
   // Roles (src/roles) present the surface; Role's helpers reach in here.
   friend class roles::Role;
 
-  void discover_globals();
+  void discover_globals(bool shared_memory);
   void create_pointer();
   void create_keyboard();
   void refresh_scene(bool input = true);
@@ -132,6 +132,7 @@ class WaylandWidget {
   std::unique_ptr<zwayland::client::Display> display_;
   zwayland::client::Proxy* compositor_ = nullptr;
   zwayland::client::Proxy* dmabuf_ = nullptr;
+  zwayland::client::Proxy* shm_ = nullptr;
   // DRM formats the compositor accepts through linux-dmabuf.
   std::set<std::uint32_t> dmabuf_formats_;
   zwayland::client::Proxy* focus_grab_manager_ = nullptr;

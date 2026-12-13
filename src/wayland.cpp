@@ -85,6 +85,7 @@ struct Globals {
   roles::Role* role = nullptr;
   std::uint32_t compositor = 0;
   std::uint32_t compositor_version = 0;
+  std::uint32_t shm = 0;
   std::uint32_t dmabuf = 0;
   std::uint32_t dmabuf_version = 0;
   std::uint32_t focus_grab_manager = 0;
@@ -105,6 +106,8 @@ struct Globals {
     if (interface == generated::wl_compositor_interface.name) {
       compositor = name;
       compositor_version = version;
+    } else if (interface == generated::wl_shm_interface.name) {
+      shm = name;
     } else if (interface == generated::zwp_linux_dmabuf_v1_interface.name) {
       dmabuf = name;
       dmabuf_version = version;
@@ -238,7 +241,7 @@ WaylandWidget::WaylandWidget(const Scene& scene, const Frame& frame)
       width_(frame.width), height_(frame.height) {
   if (!display_) throw std::runtime_error("could not connect to the Wayland compositor");
   role_ = roles::make_role(scene_, *this);
-  discover_globals();
+  discover_globals(frame.shared_memory);
   if (roles::uses_widget_buffer(scene_)) create_buffer(frame);
   role_->create();
   // Data control works without input, so the first surface can serve the
@@ -265,7 +268,7 @@ WaylandWidget::~WaylandWidget() {
   }
 }
 
-void WaylandWidget::discover_globals() {
+void WaylandWidget::discover_globals(bool shared_memory) {
   using namespace zwayland;
   client::Proxy* registry = client::core::get_registry(*display_);
   if (registry == nullptr) throw std::runtime_error("could not create the Wayland registry");
@@ -283,11 +286,19 @@ void WaylandWidget::discover_globals() {
   };
   registry->set_observer(generated::wl_registry_observer(RegistryEvents{&globals}));
   if (!display_->roundtrip()) throw std::runtime_error("Wayland registry roundtrip failed");
-  if (globals.compositor == 0 || globals.dmabuf == 0)
-    throw std::runtime_error("compositor requires wl_compositor and linux-dmabuf");
+  if (globals.compositor == 0) throw std::runtime_error("compositor requires wl_compositor");
   compositor_ = client::core::bind(
       *display_, *registry, globals.compositor, generated::wl_compositor_interface,
       std::min(globals.compositor_version, generated::wl_compositor_interface.version));
+  if (compositor_ == nullptr) throw std::runtime_error("could not bind wl_compositor");
+  if (roles::uses_widget_buffer(scene_) && shared_memory) {
+    if (globals.shm == 0) throw std::runtime_error("software rendering requires wl_shm");
+    shm_ = client::core::bind(*display_, *registry, globals.shm, generated::wl_shm_interface, 1);
+    if (shm_ == nullptr) throw std::runtime_error("could not bind wl_shm");
+    struct ShmEvents { void format(client::Proxy&, std::uint32_t) {} };
+    shm_->set_observer(generated::wl_shm_observer(ShmEvents{}));
+  } else if (roles::uses_widget_buffer(scene_)) {
+    if (globals.dmabuf == 0) throw std::runtime_error("hardware rendering requires linux-dmabuf");
   dmabuf_ = client::core::bind(*display_, *registry, globals.dmabuf,
       generated::zwp_linux_dmabuf_v1_interface, std::min(3U, globals.dmabuf_version));
   if (compositor_ == nullptr || dmabuf_ == nullptr)
@@ -300,7 +311,8 @@ void WaylandWidget::discover_globals() {
     }
   };
   dmabuf_->set_observer(generated::zwp_linux_dmabuf_v1_observer(DmabufEvents{this}));
-  if (!display_->roundtrip()) throw std::runtime_error("Wayland linux-dmabuf roundtrip failed");
+  }
+  if (!display_->roundtrip()) throw std::runtime_error("Wayland buffer globals roundtrip failed");
   // Over vw's surfaces the cursor is vw's to set; cursor-shape names it and
   // the compositor draws it from its theme.
   if (globals.cursor_shape_manager != 0)
@@ -718,6 +730,26 @@ void WaylandWidget::create_buffer(const Frame& frame) {
 
 void WaylandWidget::create_buffer_for(const Frame& frame, client::Proxy*& target) {
   using namespace zwayland;
+  if (frame.shared_memory) {
+    const std::uint64_t bytes = std::uint64_t(frame.stride) * frame.height;
+    if (shm_ == nullptr || bytes == 0 || bytes > std::numeric_limits<std::int32_t>::max() ||
+        frame.width == 0 || frame.width > std::numeric_limits<std::int32_t>::max() ||
+        frame.height > std::numeric_limits<std::int32_t>::max() || frame.fd < 0 ||
+        std::uint64_t(frame.width) * 4 > frame.stride)
+      throw std::runtime_error("invalid wl_shm frame");
+    if (target != nullptr) {
+      generated::wl_buffer_destroy(*display_, target->id);
+      target = nullptr;
+    }
+    const auto pool = generated::wl_shm_create_pool(*display_, shm_->id, frame.fd, static_cast<std::int32_t>(bytes));
+    if (display_->find_proxy(pool) == nullptr) throw std::runtime_error("could not create wl_shm pool");
+    const auto buffer = generated::wl_shm_pool_create_buffer(*display_, pool, 0,
+        frame.width, frame.height, frame.stride, generated::WL_SHM_FORMAT_ARGB8888);
+    target = display_->find_proxy(buffer);
+    generated::wl_shm_pool_destroy(*display_, pool);
+    if (target == nullptr) throw std::runtime_error("could not create wl_shm buffer");
+    return;
+  }
   // A deeper buffer than 8 bits needs the compositor's word that it takes it.
   constexpr std::uint32_t drm_format_abgr8888 = 0x34324241U;
   if (frame.drm_format != drm_format_abgr8888 && !dmabuf_formats_.empty() &&
@@ -2230,7 +2262,12 @@ void run_surfaces(SceneSource& shared, std::span<SceneSource* const> surfaces, R
     // Surface input. A dead connection on any surface ends the app.
     for (std::size_t index = 0; index < polled.size(); ++index) {
       WaylandWidget& widget = *polled[index]->widget;
-      if (!widget.dispatch(fds[first_display_fd + index].revents)) {
+      const short revents = fds[first_display_fd + index].revents;
+      if (!widget.dispatch(revents)) {
+        const auto& scene = widget.scene();
+        std::cerr << "vw: lost Wayland connection for " << scene.surface_namespace
+                  << " (output=" << (scene.output.empty() ? "<compositor default>" : scene.output)
+                  << ", poll revents=" << revents << ")\n";
         widget.throw_if_protocol_error();
         return;
       }
@@ -2256,9 +2293,15 @@ void run_surfaces(SceneSource& shared, std::span<SceneSource* const> surfaces, R
     for (Slot& slot : slots) {
       if (!slot.widget) continue;
       if (slot.widget->closed_by_compositor()) {
-        const CloseHandler handler = slot.widget->scene().on_closed;
+        const auto& scene = slot.widget->scene();
+        const CloseHandler handler = scene.on_closed;
+        if (!handler) {
+          std::cerr << "vw: compositor closed " << scene.surface_namespace
+                    << " (output=" << (scene.output.empty() ? "<compositor default>" : scene.output)
+                    << "); no close handler, exiting\n";
+          return;
+        }
         slot.widget.reset();
-        if (!handler) return;
         try {
           handler();
         } catch (const std::exception& error) {
