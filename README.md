@@ -51,3 +51,10 @@ your own libraries. See
 ## License
 
 BSD 3-Clause. See [LICENSE](LICENSE).
+
+### Optional software Vulkan fallback on Wayland
+
+Configure with `-DVW_ENABLE_SOFTWARE_FALLBACK=ON` to present frames via
+`wl_shm` when Vulkan selects a CPU device. The default is OFF and GPU
+presentation continues to use DMA-BUF. A working software Vulkan driver is
+still required.

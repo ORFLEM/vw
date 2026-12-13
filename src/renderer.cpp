@@ -1,5 +1,11 @@
 #include "vw/renderer.hpp"
 #include "vw/text.hpp"
+#include "dmabuf_device.hpp"
+
+#include <charconv>
+#if defined(__linux__)
+#include <sys/sysmacros.h>
+#endif
 
 #include <vulkan/vulkan.h>
 
@@ -16,6 +22,10 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
+#include <limits>
+#if defined(VW_ENABLE_SOFTWARE_FALLBACK)
+#include <sys/mman.h>
+#endif
 #include <stdexcept>
 #include <span>
 #include <string>
@@ -46,6 +56,112 @@ void check(VkResult result, const char* operation) {
     throw std::runtime_error(std::string(operation) + " failed (Vulkan error " +
                              std::to_string(result) + ")");
   }
+}
+
+constexpr std::array<const char*, 4> dmabuf_extensions{
+    VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+    VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
+    VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME};
+
+bool supports_linear_export(VkPhysicalDevice device) {
+  constexpr std::uint64_t linear = 0;
+  const VkPhysicalDeviceImageDrmFormatModifierInfoEXT modifier{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_DRM_FORMAT_MODIFIER_INFO_EXT,
+      nullptr, linear, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr};
+  const VkPhysicalDeviceExternalImageFormatInfo external{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO,
+      &modifier, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+  const VkPhysicalDeviceImageFormatInfo2 image{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, &external,
+      VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
+      VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, 0};
+  VkExternalImageFormatProperties caps{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES,
+                                        nullptr, {}};
+  VkImageFormatProperties2 properties{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2, &caps, {}};
+  return vkGetPhysicalDeviceImageFormatProperties2(device, &image, &properties) == VK_SUCCESS &&
+      (caps.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT);
+}
+
+struct DeviceChoice {
+  VkPhysicalDevice device;
+  std::uint32_t queue;
+  VkPhysicalDeviceProperties properties;
+  bool compositor_match;
+};
+
+DeviceChoice choose_device(std::span<const VkPhysicalDevice> devices) {
+  const char* configured = std::getenv("VW_DEVICE");
+  const std::string_view requested = configured ? configured : "";
+  std::size_t requested_index = 0;
+  const auto [end, index_error] = std::from_chars(
+      requested.data(), requested.data() + requested.size(), requested_index);
+  const bool by_index = !requested.empty() &&
+      index_error == std::errc{} && end == requested.data() + requested.size();
+  const auto preferred = requested.empty() ? detail::compositor_drm_device() : std::nullopt;
+  std::optional<DeviceChoice> best;
+  int best_rank = -1;
+  std::size_t matches = 0;
+  for (std::size_t i = 0; i < devices.size(); ++i) {
+    const auto device = devices[i];
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(device, &properties);
+    if (!requested.empty() && (by_index ? i != requested_index
+        : std::string_view(properties.deviceName).find(requested) == std::string_view::npos)) continue;
+
+    const bool cpu = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
+#if !defined(VW_ENABLE_SOFTWARE_FALLBACK)
+    if (cpu) continue;
+#endif
+    std::uint32_t count = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(count);
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
+    std::uint32_t queue = 0;
+    for (; queue < count; ++queue)
+      if (families[queue].queueCount && (families[queue].queueFlags & VK_QUEUE_COMPUTE_BIT)) break;
+    if (queue == count) continue;
+
+    bool same = false;
+    if (!cpu) {
+      std::uint32_t count_extensions = 0;
+      if (vkEnumerateDeviceExtensionProperties(device, nullptr, &count_extensions, nullptr) != VK_SUCCESS)
+        continue;
+      std::vector<VkExtensionProperties> extensions(count_extensions);
+      if (vkEnumerateDeviceExtensionProperties(device, nullptr, &count_extensions, extensions.data()) != VK_SUCCESS)
+        continue;
+      extensions.resize(count_extensions);
+      const auto has = [&](std::string_view name) {
+        return std::ranges::any_of(extensions, [&](const auto& ext) { return name == ext.extensionName; });
+      };
+      if (!std::ranges::all_of(dmabuf_extensions, has) || !supports_linear_export(device)) continue;
+      if (preferred && has(VK_EXT_PHYSICAL_DEVICE_DRM_EXTENSION_NAME)) {
+        VkPhysicalDeviceDrmPropertiesEXT drm{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRM_PROPERTIES_EXT,
+                                             nullptr, 0, 0, 0, 0, 0, 0};
+        VkPhysicalDeviceProperties2 queried{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &drm, {}};
+        vkGetPhysicalDeviceProperties2(device, &queried);
+        // Feedback may name either the primary node or render node.
+        const auto node_matches = [&](bool present, std::int64_t major_id, std::int64_t minor_id) {
+          return present && major_id >= 0 && minor_id >= 0 &&
+              *preferred == makedev(static_cast<unsigned>(major_id), static_cast<unsigned>(minor_id));
+        };
+        same = node_matches(drm.hasPrimary, drm.primaryMajor, drm.primaryMinor) ||
+               node_matches(drm.hasRender, drm.renderMajor, drm.renderMinor);
+      }
+    }
+    ++matches;
+    const int rank = cpu ? 0 : (same ? 2 : 1);
+    if (rank > best_rank) {
+      best.emplace(DeviceChoice{device, queue, properties, same});
+      best_rank = rank;
+    }
+  }
+  if (!by_index && !requested.empty() && matches > 1)
+    throw std::runtime_error("VW_DEVICE matches multiple Vulkan devices; use a zero-based index");
+  if (best) return *best;
+  if (!requested.empty())
+    throw std::runtime_error("VW_DEVICE did not select a usable Vulkan device");
+  throw std::runtime_error("no Vulkan device can export a linear DMA-BUF; "
+                           "software Vulkan requires a build with VW_ENABLE_SOFTWARE_FALLBACK");
 }
 
 struct LoadedShader {
@@ -256,6 +372,7 @@ struct Renderer::State {
   VkInstance instance = VK_NULL_HANDLE;
   VkPhysicalDevice physical_device = VK_NULL_HANDLE;
   VkDevice device = VK_NULL_HANDLE;
+  bool shared_memory = false;
   VkQueue queue = VK_NULL_HANDLE;
   std::uint32_t queue_family = 0;
   VkCommandPool command_pool = VK_NULL_HANDLE;
@@ -367,21 +484,21 @@ struct Renderer::State {
     std::vector<VkPhysicalDevice> physical_devices(physical_count);
     check(vkEnumeratePhysicalDevices(instance, &physical_count, physical_devices.data()),
           "vkEnumeratePhysicalDevices");
-    for (VkPhysicalDevice candidate : physical_devices) {
-      std::uint32_t family_count = 0;
-      vkGetPhysicalDeviceQueueFamilyProperties(candidate, &family_count, nullptr);
-      std::vector<VkQueueFamilyProperties> families(family_count);
-      vkGetPhysicalDeviceQueueFamilyProperties(candidate, &family_count, families.data());
-      for (std::uint32_t index = 0; index < family_count; ++index) {
-        if ((families[index].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0U) {
-          physical_device = candidate;
-          queue_family = index;
-          break;
-        }
-      }
-      if (physical_device != VK_NULL_HANDLE) break;
-    }
+    physical_devices.resize(physical_count);
+    const auto chosen = choose_device(physical_devices);
+    physical_device = chosen.device;
+    queue_family = chosen.queue;
+    std::cerr << "vw: Vulkan device: " << chosen.properties.deviceName
+              << (chosen.compositor_match ? " (compositor DRM match)" : "") << '\n';
     if (physical_device == VK_NULL_HANDLE) throw std::runtime_error("no Vulkan compute queue found");
+
+#if defined(VW_ENABLE_SOFTWARE_FALLBACK)
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physical_device, &properties);
+    shared_memory = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
+    if (shared_memory)
+      std::cerr << "vw: " << properties.deviceName << " (wl_shm presentation)\n";
+#endif
 
     constexpr float priority = 1.0F;
     const VkDeviceQueueCreateInfo queue_info{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr,
@@ -398,8 +515,8 @@ struct Renderer::State {
     extended_formats = supported.shaderStorageImageExtendedFormats == VK_TRUE;
     const VkDeviceCreateInfo device_info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, nullptr, 0, 1,
                                           &queue_info, 0, nullptr,
-                                          static_cast<std::uint32_t>(extensions.size()),
-                                          extensions.data(), &enabled};
+                                          shared_memory ? 0U : static_cast<std::uint32_t>(extensions.size()),
+                                          shared_memory ? nullptr : extensions.data(), &enabled};
     check(vkCreateDevice(physical_device, &device_info, nullptr, &device), "vkCreateDevice");
     vkGetDeviceQueue(device, queue_family, 0, &queue);
 
@@ -476,7 +593,10 @@ Frame Renderer::render(const Scene& scene) const {
   std::vector<std::vector<Step>> rectangle_steps;
   // One time for every shader in the frame, so they move together.
   const float time = shader_time();
-  const ColorDepth depth = scene.color_depth;
+  const ColorDepth depth = state_->shared_memory ? ColorDepth::bits8 : scene.color_depth;
+  const std::uint64_t readback_size = std::uint64_t(scene.width) * scene.height * 4;
+  if (state_->shared_memory && (readback_size == 0 || readback_size > std::numeric_limits<std::int32_t>::max()))
+    throw std::runtime_error("wl_shm frame exceeds supported size");
   state_->require(depth);
   const VkFormat format = vulkan_format(depth);
   const VkPipeline plain_pipeline = state_->rectangle_builtin(depth);
@@ -515,6 +635,8 @@ Frame Renderer::render(const Scene& scene) const {
   std::array<VkImage, pass_images + 1> pass_image{};
   std::array<VkDeviceMemory, pass_images + 1> pass_memory{};
   std::array<VkImageView, pass_images + 1> pass_view{};
+  VkBuffer readback = VK_NULL_HANDLE;
+  VkDeviceMemory readback_memory = VK_NULL_HANDLE;
   VkBuffer raster_buffer = VK_NULL_HANDLE;
   VkDeviceMemory raster_memory = VK_NULL_HANDLE;
   VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
@@ -530,6 +652,8 @@ Frame Renderer::render(const Scene& scene) const {
       if (pass_image[index] != VK_NULL_HANDLE) vkDestroyImage(state_->device, pass_image[index], nullptr);
       if (pass_memory[index] != VK_NULL_HANDLE) vkFreeMemory(state_->device, pass_memory[index], nullptr);
     }
+    if (readback != VK_NULL_HANDLE) vkDestroyBuffer(state_->device, readback, nullptr);
+    if (readback_memory != VK_NULL_HANDLE) vkFreeMemory(state_->device, readback_memory, nullptr);
     if (raster_buffer != VK_NULL_HANDLE) vkDestroyBuffer(state_->device, raster_buffer, nullptr);
     if (raster_memory != VK_NULL_HANDLE) vkFreeMemory(state_->device, raster_memory, nullptr);
     if (backdrop_view != VK_NULL_HANDLE) vkDestroyImageView(state_->device, backdrop_view, nullptr);
@@ -549,9 +673,9 @@ Frame Renderer::render(const Scene& scene) const {
         VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, &modifier_info,
         VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
     const VkImageCreateInfo image_info{
-        VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, &external_image, 0, VK_IMAGE_TYPE_2D,
+        VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, state_->shared_memory ? nullptr : &external_image, 0, VK_IMAGE_TYPE_2D,
         format, {scene.width, scene.height, 1}, 1, 1,
-        VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
+        VK_SAMPLE_COUNT_1_BIT, state_->shared_memory ? VK_IMAGE_TILING_OPTIMAL : VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
         VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         VK_SHARING_MODE_EXCLUSIVE, 0, nullptr, VK_IMAGE_LAYOUT_UNDEFINED};
     check(vkCreateImage(state_->device, &image_info, nullptr, &image), "vkCreateImage");
@@ -560,7 +684,7 @@ Frame Renderer::render(const Scene& scene) const {
     const VkExportMemoryAllocateInfo export_info{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,
         nullptr, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
     const VkMemoryAllocateInfo image_allocation{
-        VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &export_info, requirements.size,
+        VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, state_->shared_memory ? nullptr : &export_info, requirements.size,
         memory_type(state_->physical_device, requirements.memoryTypeBits,
                     VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)};
     check(vkAllocateMemory(state_->device, &image_allocation, nullptr, &image_memory),
@@ -573,6 +697,17 @@ Frame Renderer::render(const Scene& scene) const {
     check(vkCreateImageView(state_->device, &view_info, nullptr, &image_view),
            "vkCreateImageView");
 
+    if (state_->shared_memory) {
+      const VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0,
+          readback_size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr};
+      check(vkCreateBuffer(state_->device, &info, nullptr, &readback), "vkCreateBuffer(wl_shm)");
+      vkGetBufferMemoryRequirements(state_->device, readback, &requirements);
+      const VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr,
+          requirements.size, memory_type(state_->physical_device, requirements.memoryTypeBits,
+              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)};
+      check(vkAllocateMemory(state_->device, &allocation, nullptr, &readback_memory), "vkAllocateMemory(wl_shm)");
+      check(vkBindBufferMemory(state_->device, readback, readback_memory, 0), "vkBindBufferMemory(wl_shm)");
+    }
     if (needs_backdrop) {
       VkImageCreateInfo info = image_info;
       info.pNext = nullptr;
@@ -956,6 +1091,22 @@ Frame Renderer::render(const Scene& scene) const {
       }
       draw_carried();
     }
+    if (state_->shared_memory) {
+      barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+      barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+      barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+      barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+      vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                           VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+      const VkBufferImageCopy copy{0, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                   {0, 0, 0}, {scene.width, scene.height, 1}};
+      vkCmdCopyImageToBuffer(command, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback, 1, &copy);
+      const VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER, nullptr,
+          VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT, VK_QUEUE_FAMILY_IGNORED,
+          VK_QUEUE_FAMILY_IGNORED, readback, 0, VK_WHOLE_SIZE};
+      vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
+                           0, 0, nullptr, 1, &host, 0, nullptr);
+    } else {
     barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
     barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -965,11 +1116,37 @@ Frame Renderer::render(const Scene& scene) const {
     vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                          VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1,
                          &barrier);
+    }
     check(vkEndCommandBuffer(command), "vkEndCommandBuffer");
     const VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1,
                               &command, 0, nullptr};
     check(vkQueueSubmit(state_->queue, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit");
     check(vkQueueWaitIdle(state_->queue), "vkQueueWaitIdle");
+
+#if defined(VW_ENABLE_SOFTWARE_FALLBACK)
+    if (state_->shared_memory) {
+      Frame frame{scene.width, scene.height, memfd_create("vw-frame", MFD_CLOEXEC), scene.width * 4, 0};
+      frame.shared_memory = true;
+      if (frame.fd < 0 || ftruncate(frame.fd, static_cast<off_t>(readback_size)) != 0)
+        throw std::runtime_error("could not allocate wl_shm frame");
+      void* source = nullptr;
+      check(vkMapMemory(state_->device, readback_memory, 0, readback_size, 0, &source), "vkMapMemory(wl_shm)");
+      void* mapping = mmap(nullptr, readback_size, PROT_READ | PROT_WRITE, MAP_SHARED, frame.fd, 0);
+      if (mapping == MAP_FAILED) {
+        vkUnmapMemory(state_->device, readback_memory);
+        throw std::runtime_error("could not map wl_shm frame");
+      }
+      const auto* rgba = static_cast<const std::uint8_t*>(source);
+      auto* argb = static_cast<std::uint32_t*>(mapping);
+      for (std::size_t n = 0; n < readback_size / 4; ++n, rgba += 4)
+        argb[n] = (std::uint32_t(rgba[3]) << 24) | (std::uint32_t(rgba[0]) << 16) |
+                  (std::uint32_t(rgba[1]) << 8) | std::uint32_t(rgba[2]);
+      munmap(mapping, readback_size);
+      vkUnmapMemory(state_->device, readback_memory);
+      cleanup();
+      return frame;
+    }
+#endif
 
     const auto get_modifier = reinterpret_cast<PFN_vkGetImageDrmFormatModifierPropertiesEXT>(
         vkGetDeviceProcAddr(state_->device, "vkGetImageDrmFormatModifierPropertiesEXT"));
@@ -1010,7 +1187,7 @@ Frame::Frame(std::uint32_t frame_width, std::uint32_t frame_height, int frame_fd
 
 Frame::Frame(Frame&& other) noexcept
     : width(other.width), height(other.height), fd(other.fd), stride(other.stride),
-      modifier(other.modifier), drm_format(other.drm_format) {
+      modifier(other.modifier), shared_memory(other.shared_memory), drm_format(other.drm_format) {
   other.fd = -1;
 }
 
@@ -1022,6 +1199,7 @@ Frame& Frame::operator=(Frame&& other) noexcept {
   fd = other.fd;
   stride = other.stride;
   modifier = other.modifier;
+  shared_memory = other.shared_memory;
   drm_format = other.drm_format;
   other.fd = -1;
   return *this;
