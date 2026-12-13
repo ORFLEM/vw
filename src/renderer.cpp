@@ -1,5 +1,11 @@
 #include "vw/renderer.hpp"
 #include "vw/text.hpp"
+#include "dmabuf_device.hpp"
+
+#include <charconv>
+#if defined(__linux__)
+#include <sys/sysmacros.h>
+#endif
 
 #include <vulkan/vulkan.h>
 
@@ -50,6 +56,112 @@ void check(VkResult result, const char* operation) {
     throw std::runtime_error(std::string(operation) + " failed (Vulkan error " +
                              std::to_string(result) + ")");
   }
+}
+
+constexpr std::array<const char*, 4> dmabuf_extensions{
+    VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+    VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
+    VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME};
+
+bool supports_linear_export(VkPhysicalDevice device) {
+  constexpr std::uint64_t linear = 0;
+  const VkPhysicalDeviceImageDrmFormatModifierInfoEXT modifier{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_DRM_FORMAT_MODIFIER_INFO_EXT,
+      nullptr, linear, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr};
+  const VkPhysicalDeviceExternalImageFormatInfo external{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO,
+      &modifier, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+  const VkPhysicalDeviceImageFormatInfo2 image{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, &external,
+      VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
+      VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, 0};
+  VkExternalImageFormatProperties caps{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES,
+                                        nullptr, {}};
+  VkImageFormatProperties2 properties{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2, &caps, {}};
+  return vkGetPhysicalDeviceImageFormatProperties2(device, &image, &properties) == VK_SUCCESS &&
+      (caps.externalMemoryProperties.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT);
+}
+
+struct DeviceChoice {
+  VkPhysicalDevice device;
+  std::uint32_t queue;
+  VkPhysicalDeviceProperties properties;
+  bool compositor_match;
+};
+
+DeviceChoice choose_device(std::span<const VkPhysicalDevice> devices) {
+  const char* configured = std::getenv("VW_DEVICE");
+  const std::string_view requested = configured ? configured : "";
+  std::size_t requested_index = 0;
+  const auto [end, index_error] = std::from_chars(
+      requested.data(), requested.data() + requested.size(), requested_index);
+  const bool by_index = !requested.empty() &&
+      index_error == std::errc{} && end == requested.data() + requested.size();
+  const auto preferred = requested.empty() ? detail::compositor_drm_device() : std::nullopt;
+  std::optional<DeviceChoice> best;
+  int best_rank = -1;
+  std::size_t matches = 0;
+  for (std::size_t i = 0; i < devices.size(); ++i) {
+    const auto device = devices[i];
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(device, &properties);
+    if (!requested.empty() && (by_index ? i != requested_index
+        : std::string_view(properties.deviceName).find(requested) == std::string_view::npos)) continue;
+
+    const bool cpu = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
+#if !defined(VW_ENABLE_SOFTWARE_FALLBACK)
+    if (cpu) continue;
+#endif
+    std::uint32_t count = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(count);
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
+    std::uint32_t queue = 0;
+    for (; queue < count; ++queue)
+      if (families[queue].queueCount && (families[queue].queueFlags & VK_QUEUE_COMPUTE_BIT)) break;
+    if (queue == count) continue;
+
+    bool same = false;
+    if (!cpu) {
+      std::uint32_t count_extensions = 0;
+      if (vkEnumerateDeviceExtensionProperties(device, nullptr, &count_extensions, nullptr) != VK_SUCCESS)
+        continue;
+      std::vector<VkExtensionProperties> extensions(count_extensions);
+      if (vkEnumerateDeviceExtensionProperties(device, nullptr, &count_extensions, extensions.data()) != VK_SUCCESS)
+        continue;
+      extensions.resize(count_extensions);
+      const auto has = [&](std::string_view name) {
+        return std::ranges::any_of(extensions, [&](const auto& ext) { return name == ext.extensionName; });
+      };
+      if (!std::ranges::all_of(dmabuf_extensions, has) || !supports_linear_export(device)) continue;
+      if (preferred && has(VK_EXT_PHYSICAL_DEVICE_DRM_EXTENSION_NAME)) {
+        VkPhysicalDeviceDrmPropertiesEXT drm{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRM_PROPERTIES_EXT,
+                                             nullptr, 0, 0, 0, 0, 0, 0};
+        VkPhysicalDeviceProperties2 queried{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &drm, {}};
+        vkGetPhysicalDeviceProperties2(device, &queried);
+        // Feedback may name either the primary node or render node.
+        const auto node_matches = [&](bool present, std::int64_t major_id, std::int64_t minor_id) {
+          return present && major_id >= 0 && minor_id >= 0 &&
+              *preferred == makedev(static_cast<unsigned>(major_id), static_cast<unsigned>(minor_id));
+        };
+        same = node_matches(drm.hasPrimary, drm.primaryMajor, drm.primaryMinor) ||
+               node_matches(drm.hasRender, drm.renderMajor, drm.renderMinor);
+      }
+    }
+    ++matches;
+    const int rank = cpu ? 0 : (same ? 2 : 1);
+    if (rank > best_rank) {
+      best.emplace(DeviceChoice{device, queue, properties, same});
+      best_rank = rank;
+    }
+  }
+  if (!by_index && !requested.empty() && matches > 1)
+    throw std::runtime_error("VW_DEVICE matches multiple Vulkan devices; use a zero-based index");
+  if (best) return *best;
+  if (!requested.empty())
+    throw std::runtime_error("VW_DEVICE did not select a usable Vulkan device");
+  throw std::runtime_error("no Vulkan device can export a linear DMA-BUF; "
+                           "software Vulkan requires a build with VW_ENABLE_SOFTWARE_FALLBACK");
 }
 
 struct LoadedShader {
@@ -372,20 +484,12 @@ struct Renderer::State {
     std::vector<VkPhysicalDevice> physical_devices(physical_count);
     check(vkEnumeratePhysicalDevices(instance, &physical_count, physical_devices.data()),
           "vkEnumeratePhysicalDevices");
-    for (VkPhysicalDevice candidate : physical_devices) {
-      std::uint32_t family_count = 0;
-      vkGetPhysicalDeviceQueueFamilyProperties(candidate, &family_count, nullptr);
-      std::vector<VkQueueFamilyProperties> families(family_count);
-      vkGetPhysicalDeviceQueueFamilyProperties(candidate, &family_count, families.data());
-      for (std::uint32_t index = 0; index < family_count; ++index) {
-        if ((families[index].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0U) {
-          physical_device = candidate;
-          queue_family = index;
-          break;
-        }
-      }
-      if (physical_device != VK_NULL_HANDLE) break;
-    }
+    physical_devices.resize(physical_count);
+    const auto chosen = choose_device(physical_devices);
+    physical_device = chosen.device;
+    queue_family = chosen.queue;
+    std::cerr << "vw: Vulkan device: " << chosen.properties.deviceName
+              << (chosen.compositor_match ? " (compositor DRM match)" : "") << '\n';
     if (physical_device == VK_NULL_HANDLE) throw std::runtime_error("no Vulkan compute queue found");
 
 #if defined(VW_ENABLE_SOFTWARE_FALLBACK)
