@@ -36,6 +36,7 @@ class Renderer {
   Renderer& operator=(const Renderer&) = delete;
 
   Frame render(const Scene& scene) const;
+  bool uses_shared_memory() const noexcept;
 
  private:
   struct State;

@@ -572,6 +572,8 @@ struct Renderer::State {
 Renderer::Renderer() : state_(new State) {}
 Renderer::~Renderer() { delete state_; }
 
+bool Renderer::uses_shared_memory() const noexcept { return state_->shared_memory; }
+
 Frame Renderer::render(const Scene& scene) const {
   VkImage image = VK_NULL_HANDLE;
   VkDeviceMemory image_memory = VK_NULL_HANDLE;

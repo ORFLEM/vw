@@ -291,13 +291,13 @@ void WaylandWidget::discover_globals(bool shared_memory) {
       *display_, *registry, globals.compositor, generated::wl_compositor_interface,
       std::min(globals.compositor_version, generated::wl_compositor_interface.version));
   if (compositor_ == nullptr) throw std::runtime_error("could not bind wl_compositor");
-  if (roles::uses_widget_buffer(scene_) && shared_memory) {
+  if (shared_memory) {
     if (globals.shm == 0) throw std::runtime_error("software rendering requires wl_shm");
     shm_ = client::core::bind(*display_, *registry, globals.shm, generated::wl_shm_interface, 1);
     if (shm_ == nullptr) throw std::runtime_error("could not bind wl_shm");
     struct ShmEvents { void format(client::Proxy&, std::uint32_t) {} };
     shm_->set_observer(generated::wl_shm_observer(ShmEvents{}));
-  } else if (roles::uses_widget_buffer(scene_)) {
+  } else {
     if (globals.dmabuf == 0) throw std::runtime_error("hardware rendering requires linux-dmabuf");
   dmabuf_ = client::core::bind(*display_, *registry, globals.dmabuf,
       generated::zwp_linux_dmabuf_v1_interface, std::min(3U, globals.dmabuf_version));
@@ -750,6 +750,7 @@ void WaylandWidget::create_buffer_for(const Frame& frame, client::Proxy*& target
     if (target == nullptr) throw std::runtime_error("could not create wl_shm buffer");
     return;
   }
+  if (dmabuf_ == nullptr) throw std::runtime_error("linux-dmabuf transport was not initialized");
   // A deeper buffer than 8 bits needs the compositor's word that it takes it.
   constexpr std::uint32_t drm_format_abgr8888 = 0x34324241U;
   if (frame.drm_format != drm_format_abgr8888 && !dmabuf_formats_.empty() &&
@@ -2158,8 +2159,11 @@ void materialize(Slot& slot, Renderer& renderer) {
     set_surface_size({});
     const Scene scene = slot.source->build();
     if (!scene.mapped) return;
-    const Frame frame = roles::uses_widget_buffer(scene) ? renderer.render(scene)
+    Frame frame = roles::uses_widget_buffer(scene) ? renderer.render(scene)
                                                          : Frame(scene.width, scene.height, -1, 0, 0);
+    // A session lock renders its buffers after each output is configured.
+    // Negotiate their transport before requesting the lock.
+    frame.shared_memory = renderer.uses_shared_memory();
     slot.widget = std::make_unique<WaylandWidget>(scene, frame);
     slot.widget->attach(*slot.source, renderer);
     slot.widget->mark_epoch(global_input_epoch);
@@ -2205,8 +2209,11 @@ void run_surfaces(SceneSource& shared, std::span<SceneSource* const> surfaces, R
     set_surface_size({});
     const Scene scene = slot.source->build();
     if (!scene.mapped) continue;
-    const Frame frame = roles::uses_widget_buffer(scene) ? renderer.render(scene)
+    Frame frame = roles::uses_widget_buffer(scene) ? renderer.render(scene)
                                                          : Frame(scene.width, scene.height, -1, 0, 0);
+    // A session lock renders its buffers after each output is configured.
+    // Negotiate their transport before requesting the lock.
+    frame.shared_memory = renderer.uses_shared_memory();
     slot.widget = std::make_unique<WaylandWidget>(scene, frame);
     slot.widget->attach(*slot.source, renderer);
   }
