@@ -441,7 +441,7 @@ class Service {
       const auto reply = connection->call(
           Message::method_call(authority_name, authority_path, "org.freedesktop.PolicyKit1.Authority",
                                "RegisterAuthenticationAgent",
-                               {subject(), Value::string(locale()), Value::object_path(agent_path)}),
+                               {subject(), Value::string(locale()), Value::string(agent_path)}),
           5000, &error);
       if (!reply) throw std::runtime_error(error.empty() ? "polkit refused the agent" : error);
       {
