@@ -154,7 +154,15 @@ struct Reply {
   std::string error_name;
   std::string error_message;
 
+  // The handler answers later with Connection::answer.
+  bool deferred = false;
+
   static Reply error(std::string name, std::string message) { return {{}, std::move(name), std::move(message)}; }
+  static Reply later() {
+    Reply reply;
+    reply.deferred = true;
+    return reply;
+  }
 };
 
 // One interface on an exported object. Properties are read-only.
@@ -204,6 +212,8 @@ class Connection {
   void release_name(std::string_view name);
 
   void export_object(std::string path, Exported object);
+  // Replies to a call whose handler returned Reply::later(); any thread.
+  void answer(const Message& call, Reply reply);
   void unexport_object(const std::string& path);
   // Runs on the loop when the connection drops.
   void on_closed(std::function<void()> handler);

@@ -893,22 +893,25 @@ void Connection::dispatch_signal(const Message& message) {
   for (const auto& handler : handlers) handler(message);
 }
 
+void Connection::answer(const Message& call, Reply reply) {
+  if ((call.flags & Message::no_reply_expected) != 0) return;
+  Message out;
+  out.reply_serial = call.serial;
+  out.destination = call.sender;
+  if (!reply.error_name.empty()) {
+    out.type = Message::Type::error;
+    out.error_name = std::move(reply.error_name);
+    out.body.push_back(Value::string(reply.error_message));
+  } else {
+    out.type = Message::Type::reply;
+    out.body = std::move(reply.body);
+  }
+  write(out);
+}
+
 void Connection::dispatch_call(const Message& message) {
-  const bool wants_reply = (message.flags & Message::no_reply_expected) == 0;
   const auto respond = [&](Reply reply) {
-    if (!wants_reply) return;
-    Message answer;
-    answer.reply_serial = message.serial;
-    answer.destination = message.sender;
-    if (!reply.error_name.empty()) {
-      answer.type = Message::Type::error;
-      answer.error_name = std::move(reply.error_name);
-      answer.body.push_back(Value::string(reply.error_message));
-    } else {
-      answer.type = Message::Type::reply;
-      answer.body = std::move(reply.body);
-    }
-    write(answer);
+    if (!reply.deferred) answer(message, std::move(reply));
   };
   if (message.interface == "org.freedesktop.DBus.Peer") {
     if (message.member == "Ping") return respond({});

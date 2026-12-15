@@ -115,6 +115,7 @@ add_library(vw_core ${VW_LIBRARY_TYPE}
   src/mpris.cpp
   src/notifications.cpp
   src/pipewire.cpp
+  src/polkit.cpp
   src/process.cpp
   src/renderer.cpp
   src/scene.cpp
@@ -191,7 +192,7 @@ install(FILES
   include/vw/bluetooth.hpp include/vw/brightness.hpp include/vw/network.hpp
   include/vw/tray.hpp include/vw/upower.hpp
   include/vw/hyprland.hpp include/vw/icon.hpp include/vw/image.hpp include/vw/ipc.hpp include/vw/mpris.hpp include/vw/notifications.hpp
-  include/vw/pipewire.hpp include/vw/process.hpp include/vw/scene.hpp include/vw/text.hpp include/vw/ui.hpp
+  include/vw/pipewire.hpp include/vw/polkit.hpp include/vw/process.hpp include/vw/scene.hpp include/vw/text.hpp include/vw/ui.hpp
   include/vw/vw.hpp include/vw/zwwm.hpp include/vw/shader.glsl
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/vw")
 
