@@ -114,7 +114,7 @@ struct Screen {
 // Surface(output: "DP-1"): `screen` inside it is that monitor.
 inline void use_output(const std::string& name) {
   if (name.empty()) return;
-  if (auto output = vw::output(name)) vw::set_current_output(std::move(*output));
+  if (auto output = vw::output(name)) vw::detail::set_current_output(std::move(*output));
 }
 
 inline Screen screen() {

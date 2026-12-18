@@ -5,7 +5,7 @@ description: Захват мониторов через wlr-screencopy и зах
 
 ## Мониторы — `vw/capture.hpp`
 
-`vw::capture_output({.output, .region, .cursor})` возвращает `vw::Bitmap` с тем, что показывает монитор, через wlr-screencopy (zwwm и другие композиторы в стиле wlroots). Рисуйте его через `ui.image({.bitmap = shot, .width = 320, .height = 180, .fit = vw::ImageFit::cover})`; vw уменьшает картинку один раз и переиспользует её, пока пиксели не изменились.
+`vw::capture::output({.output, .region, .cursor})` возвращает `vw::Bitmap` с тем, что показывает монитор, через wlr-screencopy (zwwm и другие композиторы в стиле wlroots). Рисуйте его через `ui.image({.bitmap = shot, .width = 320, .height = 180, .fit = vw::ImageFit::cover})`; vw уменьшает картинку один раз и переиспользует её, пока пиксели не изменились.
 
 | Поле | Значение |
 | --- | --- |
@@ -21,9 +21,9 @@ zwwm захватывает отдельные окна для клиентов,
 
 | Функция | Значение |
 | --- | --- |
-| `window_capture_available()` | zwwm разрешил захват окон |
-| `capture_windows()` | `id`, `title`, `app_id`, `x`, `y`, `width`, `height`, `output`, `activated`, `minimized`, `maximized`, `fullscreen` |
-| `capture_window(id, cursor)` | окно в его собственном размере, без декораций, в том числе на скрытых тегах |
-| `capture_event_fd()`, `drain_capture_events()` | изменился список окон или окно; для `app.on_event` |
+| `vw::capture::windows_available()` | zwwm разрешил захват окон |
+| `windows()` | `id`, `title`, `app_id`, `x`, `y`, `width`, `height`, `output`, `activated`, `minimized`, `maximized`, `fullscreen` |
+| `window(id, cursor)` | окно в его собственном размере, без декораций, в том числе на скрытых тегах |
+| `event_fd()`, `drain_events()` | изменился список окон или окно; для `app.on_event` |
 
 Обзор (overview) захватывает каждое окно при открытии и затем с медленным интервалом; fd событий говорит, когда поменялись заголовки, размеры или список.

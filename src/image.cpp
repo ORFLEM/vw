@@ -954,11 +954,7 @@ std::vector<FittedBitmap>& fitted_bitmaps() {
 
 }  // namespace
 
-Bitmap load_backdrop_bitmap(const std::filesystem::path& path, float w, float h) {
-  const auto f = fit_image(*decode_image(path, w, h, 0, 0, false), w, h, ImageFit::cover);
-  return {f.pixel_width, f.pixel_height, f.pixels, f.deep};
-}
-Bitmap load_preview_bitmap(const std::filesystem::path& path, float w, float h) {
+Bitmap load_cover_bitmap(const std::filesystem::path& path, float w, float h) {
   const auto f = fit_image(*decode_image(path, w, h, 0, 0, false), w, h, ImageFit::cover);
   return {f.pixel_width, f.pixel_height, f.pixels, f.deep};
 }

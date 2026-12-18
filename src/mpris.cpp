@@ -61,8 +61,10 @@ Player fetch_player(dbus::Connection* bus, const std::string& service) {
       Message::method_call(service, path, properties_interface, "GetAll", {Value::string(player_interface)}));
   if (!reply) return player;
   const Value* properties = &*reply;
-  player.playback_status = dbus::get_string(properties, "PlaybackStatus");
-  if (player.playback_status.empty()) player.playback_status = "Stopped";
+  const std::string status = dbus::get_string(properties, "PlaybackStatus");
+  player.playback_status = status == "Playing"  ? PlaybackStatus::playing
+                           : status == "Paused" ? PlaybackStatus::paused
+                                                : PlaybackStatus::stopped;
   player.position = time_property(properties, "Position");
   player.can_go_previous = dbus::get_bool(properties, "CanGoPrevious");
   player.can_play = dbus::get_bool(properties, "CanPlay");
@@ -94,7 +96,7 @@ Snapshot fetch_snapshot(dbus::Connection* bus, const std::string& previous) {
   std::ranges::sort(result.players, {}, &Player::service);
   std::string playing;
   for (const auto& player : result.players) {
-    if (player.playback_status != "Playing") continue;
+    if (player.playback_status != PlaybackStatus::playing) continue;
     if (!player.art_url.empty()) {
       result.active_service = player.service;
       break;
@@ -182,7 +184,7 @@ const Player* active_player(const Snapshot& snapshot) {
 
 double position_now(const Snapshot& snapshot, const Player& player) {
   double position = player.position;
-  if (player.playback_status == "Playing")
+  if (player.playback_status == PlaybackStatus::playing)
     position += std::chrono::duration<double>(
         std::chrono::steady_clock::now() - snapshot.fetched).count();
   return player.length > 0 ? std::clamp(position, 0.0, player.length)

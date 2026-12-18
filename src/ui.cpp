@@ -1,4 +1,5 @@
 #include "vw/ui.hpp"
+#include "internal.hpp"
 #include "vw/animation.hpp"
 #if VW_HAS_CANVAS
 #include "vw/canvas.hpp"
@@ -566,7 +567,7 @@ Widget Ui::text_field(const TextFieldProps& props) {
             props.text_color.value_or(Color{.92f,.95f,1.f,1.f}));
         const std::size_t first=scene_.rectangles.size();
         const auto [ignored,h]=add_text(scene_,shown,props.font,props.size,props.weight,
-            ink,TextOptions{0.f,1,"start","none"});
+            ink,TextOptions{0.f,1,TextAlign::start,TextEllipsize::none});
         for (auto k=first;k<scene_.rectangles.size();++k) scene_.rectangles[k].y+=(layout.line_height-h)*.5f;
       }
     }
@@ -657,7 +658,7 @@ Widget Ui::text_field(const TextFieldProps& props) {
         : clamped(props.text_color.value_or(Color{0.92F, 0.95F, 1.0F, 1.0F}));
     const std::size_t first = scene_.rectangles.size();
     const auto [ignored, height] = add_text(scene_, text, props.font, props.size, props.weight,
-                                            text_style, TextOptions{0.0F, 1, "start", "none"});
+                                            text_style, TextOptions{0.0F, 1, TextAlign::start, TextEllipsize::none});
     if (height > 0.0F) line_height = height;
     center(first, line_height);
   }

@@ -1,4 +1,5 @@
 #include "vw/app.hpp"
+#include "internal.hpp"
 #include "vw/image.hpp"
 #include "vw/animation.hpp"
 #include "vw/process.hpp"
@@ -32,7 +33,7 @@ class App::Surface : public SceneSource {
     begin_animation_frame();
     Scene scene;
     Ui ui(scene);
-    struct Reset { ~Reset() { set_current_output(std::nullopt); } } reset;
+    struct Reset { ~Reset() { detail::set_current_output(std::nullopt); } } reset;
     build_(ui);
     if (scene.rectangles.empty() && !scene.toplevel && !scene.session_lock) {
       scene.mapped = false;
@@ -107,8 +108,8 @@ App& App::per_output(OutputBuildFunction build, std::size_t most) {
           const std::optional<Output> output = group->at(slot);
           if (!output) return;
           // vw::current_output() (and Facet's `screen`) is this monitor.
-          set_current_output(output);
-          struct Reset { ~Reset() { set_current_output(std::nullopt); } } reset;
+          detail::set_current_output(output);
+          struct Reset { ~Reset() { detail::set_current_output(std::nullopt); } } reset;
           (*shared)(ui, *output);
         },
         [group, slot] { return group->name(slot); }));

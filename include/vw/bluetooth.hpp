@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // BlueZ on the system bus: adapters, devices and their batteries. State is
@@ -51,12 +52,12 @@ bool set_discovering(bool discovering);
 // Device actions take a Device::path and return once the request is sent;
 // progress shows up as Device::busy and connected/paired. A failure is
 // reported by last_error().
-bool connect(const std::string& device);
-bool disconnect(const std::string& device);
+bool connect(std::string_view device);
+bool disconnect(std::string_view device);
 // Pairs, then trusts and connects. Devices needing a PIN or confirmation
 // need an agent, which vw does not provide.
-bool pair(const std::string& device);
-bool forget(const std::string& device);
+bool pair(std::string_view device);
+bool forget(std::string_view device);
 std::string last_error();
 
 int event_fd();

@@ -16,7 +16,7 @@ description: Медиаплееры MPRIS с сессионной шины и у
 | `set_position(seconds)` | перемотка активного плеера |
 | `event_fd()`, `drain_events()` | пересборка при изменениях |
 
-У `Player` есть `service`, `name`, `title`, `artist`, `album`, `art_url`, `lyrics` (если плеер их отдаёт), `track_id`, `playback_status`, `position`, `length` (секунды) и `can_go_previous`, `can_play`, `can_pause`, `can_go_next`.
+У `Player` есть `service`, `name`, `title`, `artist`, `album`, `art_url`, `lyrics` (если плеер их отдаёт), `track_id`, `playback_status` (`PlaybackStatus::stopped`, `playing`, `paused`), `position`, `length` (секунды) и `can_go_previous`, `can_play`, `can_pause`, `can_go_next`.
 
 ## PipeWire — `vw/pipewire.hpp`
 

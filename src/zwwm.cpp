@@ -413,7 +413,7 @@ Result reload() { return service().reload(); }
 Result rebuild_switch_shaders() { return service().rebuild_switch_shaders(); }
 Result set_cursor(std::string_view theme, std::uint32_t size) { return service().set_cursor(theme, size); }
 
-void watch_edge_swipes(std::uint32_t edges) { service().watch_edge_swipes(edges); }
+void watch_edge_swipes(Edge edges) { service().watch_edge_swipes(static_cast<std::uint32_t>(edges)); }
 std::vector<EdgeSwipe> take_edge_swipes() { return service().take_edge_swipes(); }
 
 int event_fd() {

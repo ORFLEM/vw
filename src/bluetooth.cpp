@@ -195,19 +195,22 @@ bool set_discovering(bool discovering) {
   return adapter_call(discovering ? "StartDiscovery" : "StopDiscovery");
 }
 
-bool connect(const std::string& device) {
+bool connect(std::string_view path) {
+  const std::string device(path);
   if (!known(device)) return false;
   service().device_call(device, "Connect");
   return true;
 }
 
-bool disconnect(const std::string& device) {
+bool disconnect(std::string_view path) {
+  const std::string device(path);
   if (!known(device)) return false;
   service().device_call(device, "Disconnect");
   return true;
 }
 
-bool pair(const std::string& device) {
+bool pair(std::string_view path) {
+  const std::string device(path);
   if (!known(device)) return false;
   service().device_call(device, "Pair", [device](dbus::Connection* bus) {
     set_property(bus, device, device_interface, "Trusted", Value::boolean(true));
@@ -216,7 +219,8 @@ bool pair(const std::string& device) {
   return true;
 }
 
-bool forget(const std::string& device) {
+bool forget(std::string_view path) {
+  const std::string device(path);
   const auto devices = service().snapshot().devices;
   const auto found = std::ranges::find(devices, device, &Device::path);
   if (found == devices.end()) return false;

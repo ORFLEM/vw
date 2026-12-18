@@ -8,7 +8,7 @@ double vw::animate(std::string_view id, double target, const vw::AnimationOption
 std::optional<vw::Easing> vw::parse_easing(std::string_view name);
 void vw::request_animation_continuation();
 bool vw::animations_active();
-void vw::begin_animation_frame();
+std::chrono::steady_clock::time_point vw::animation_time();
 ```
 
 ## AnimationOptions
@@ -30,4 +30,4 @@ void vw::begin_animation_frame();
 
 ## Семантика кадров
 
-`vw::App` вызывает `begin_animation_frame()` перед каждой сборкой и читает `animations_active()` после неё: сборка, в которой хоть одна анимация ещё движется (или которая вызвала `request_animation_continuation()`), просит ещё один кадр. Анимации живут всё время работы программы и различаются только по id, так что id должны быть стабильными для одного логического значения и новыми для разовых эффектов.
+`vw::App` начинает кадр перед каждой сборкой и читает `animations_active()` после неё: сборка, в которой хоть одна анимация ещё движется (или которая вызвала `request_animation_continuation()`), просит ещё один кадр. Анимации живут всё время работы программы и различаются только по id, так что id должны быть стабильными для одного логического значения и новыми для разовых эффектов.

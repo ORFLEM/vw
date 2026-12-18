@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -9,14 +10,23 @@
 
 namespace vw {
 
+enum class TextAlign : std::uint8_t { start, center, end };
+// Where text that does not fit is cut and marked with an ellipsis.
+enum class TextEllipsize : std::uint8_t { none, start, middle, end };
+// automatic takes the direction of the first strong character.
+enum class TextDirection : std::uint8_t { automatic, ltr, rtl };
+// What counts as one character when cutting and choosing fonts: extended
+// grapheme clusters, or legacy ones (no prepended marks or spacing marks).
+enum class TextClusters : std::uint8_t { extended, legacy };
+
 struct TextOptions {
   float max_width = 0.0F;
   int max_lines = 0;
-  std::string_view align = "start";
-  std::string_view ellipsize = "end";
+  TextAlign align = TextAlign::start;
+  TextEllipsize ellipsize = TextEllipsize::end;
   bool pixel_snap = true;
-  std::string_view direction = "auto";
-  std::string_view clusters = "extended";
+  TextDirection direction = TextDirection::automatic;
+  TextClusters clusters = TextClusters::extended;
   bool cluster_fonts = false;
 };
 
@@ -28,7 +38,7 @@ struct CaretStop {
 // Caret positions at every character boundary of one unwrapped line,
 // including the end of the text, laid out exactly as add_text draws it.
 std::vector<CaretStop> caret_stops(std::string_view text, std::string_view font, float size,
-                                   int weight, std::string_view direction = "auto");
+                                   int weight, TextDirection direction = TextDirection::automatic);
 
 // Byte offsets where each user-perceived character (extended grapheme
 // cluster) of UTF-8 text starts, then text.size().

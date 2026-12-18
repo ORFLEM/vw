@@ -412,7 +412,7 @@ class Service {
   void close_locked(Record& record, std::uint32_t reason, std::vector<Signal>& signals) {
     if (record.closed) return;
     record.closed = true;
-    record.close_reason = reason;
+    record.close_reason = static_cast<CloseReason>(reason);
     record.popup = false;
     if (reason != expired) record.kept = false;
     signals.push_back({"NotificationClosed", record.id, reason, {}});
@@ -471,7 +471,7 @@ class Service {
     record.resident = hints.boolean("resident");
     record.transient = hints.boolean("transient");
     record.action_icons = hints.boolean("action-icons");
-    if (const auto urgency = hints.integer("urgency")) record.urgency = static_cast<std::uint8_t>(std::clamp<std::int64_t>(*urgency, 0, 2));
+    if (const auto urgency = hints.integer("urgency")) record.urgency = static_cast<Urgency>(std::clamp<std::int64_t>(*urgency, 0, 2));
     if (const auto value = hints.integer("value")) record.value = static_cast<int>(std::clamp<std::int64_t>(*value, 0, 100));
 
     record.icon_source = icon_source(record.app_icon);
@@ -489,7 +489,7 @@ class Service {
     for (std::size_t index = 0; index < count; index += 2)
       record.actions.push_back({actions.items[index].text, actions.items[index + 1].text});
 
-    record.expire_timeout = timeout < 0 ? (record.urgency == 2 ? 0 : default_timeout_ms) : timeout;
+    record.expire_timeout = timeout < 0 ? (record.urgency == Urgency::critical ? 0 : default_timeout_ms) : timeout;
     record.expires = Clock::now() + std::chrono::milliseconds(record.expire_timeout);
     record.timestamp =
         std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -499,7 +499,7 @@ class Service {
     std::uint32_t id = 0;
     {
       std::lock_guard _(mutex_);
-      record.popup = !dnd_ || record.urgency == 2;
+      record.popup = !dnd_ || record.urgency == Urgency::critical;
       // What this one replaces: replaces_id, else an open one with its tag.
       Record* previous = replaces != 0 ? find(replaces) : nullptr;
       if (previous == nullptr && !record.tag.empty())
@@ -700,7 +700,7 @@ std::uint64_t generation() { return service().generation(); }
 bool dismiss(std::uint32_t id) { return service().dismiss(id); }
 void hide_popup(std::uint32_t id) { service().hide_popup(id); }
 void hide_popups() { service().hide_popups(); }
-bool invoke(std::uint32_t id, const std::string& action_key) { return service().invoke(id, action_key); }
+bool invoke(std::uint32_t id, std::string_view action_key) { return service().invoke(id, std::string(action_key)); }
 bool activate(std::uint32_t id) { return service().activate(id); }
 void clear() { service().clear(); }
 bool do_not_disturb() { return service().dnd(); }

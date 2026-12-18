@@ -9,6 +9,8 @@
 // vw::App::on_event to rebuild on changes.
 namespace vw::mpris {
 
+enum class PlaybackStatus { stopped, playing, paused };
+
 struct Player {
   // Bus name, e.g. "org.mpris.MediaPlayer2.spotify", and its suffix.
   std::string service;
@@ -19,7 +21,7 @@ struct Player {
   std::string art_url;
   std::string lyrics;
   std::string track_id;
-  std::string playback_status = "Stopped";
+  PlaybackStatus playback_status = PlaybackStatus::stopped;
   // Seconds; position is extrapolated while playing.
   double position = 0;
   double length = 0;

@@ -27,6 +27,9 @@ enum class State : std::uint32_t {
   unknown, charging, discharging, empty, fully_charged, pending_charge, pending_discharge,
 };
 
+// UPower's UpDeviceLevel.
+enum class WarningLevel : std::uint32_t { unknown, none, discharging, low, critical, action };
+
 struct Device {
   // D-Bus object path; stable while the device exists.
   std::string path;
@@ -49,8 +52,7 @@ struct Device {
   bool rechargeable = false;
   // Freedesktop icon name, e.g. "battery-good-charging-symbolic".
   std::string icon_name;
-  // 1 none, 2 discharging, 3 low, 4 critical, 5 action.
-  std::uint32_t warning_level = 1;
+  WarningLevel warning_level = WarningLevel::none;
 
   bool charging() const { return state == State::charging || state == State::fully_charged; }
 };

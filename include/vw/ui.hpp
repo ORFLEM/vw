@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "vw/scene.hpp"
+#include "vw/text.hpp"
 
 // Immediate-mode scene construction. A build function creates the whole scene
 // from scratch through a Ui every refresh; state that must survive refreshes
@@ -186,10 +187,10 @@ struct TextProps {
   Color color{0.12F, 0.14F, 0.18F, 1.0F};
   float max_width = 0.0F;
   int max_lines = 0;
-  std::string align = "start";      // start, center, end
-  std::string ellipsize = "end";    // none, start, middle, end
-  std::string direction = "auto";   // auto, ltr, rtl
-  std::string clusters = "extended";  // extended, legacy
+  TextAlign align = TextAlign::start;
+  TextEllipsize ellipsize = TextEllipsize::end;
+  TextDirection direction = TextDirection::automatic;
+  TextClusters clusters = TextClusters::extended;
   // true: font fallback also splits at `clusters`; false: always at extended clusters.
   bool cluster_fonts = false;
   // false for text that moves slowly (marquees, tickers): it is rasterized
@@ -203,7 +204,7 @@ struct TextProps {
 
 struct ImageProps {
   // A file path, an icon name/serialized GIcon, or pixels in memory (such as
-  // vw::capture_output) when both are empty.
+  // vw::capture::output) when both are empty.
   std::string path;
   std::string icon;
   Bitmap bitmap;
@@ -226,6 +227,8 @@ struct ImageProps {
   // curves first; rounded polygons need a few points per corner. It applies
   // on top of `radius`.
   std::vector<float> mask;
+  // `bitmap` is already width x height (vw::load_cover_bitmap): drawn as it
+  // is, without fitting or resampling.
   bool prepared_bitmap = false;
   Placement place;
   Input input;

@@ -29,15 +29,10 @@ struct AnimationOptions {
 double animate(std::string_view id, double target, const AnimationOptions& options = {});
 std::optional<Easing> parse_easing(std::string_view name);
 
-void begin_animation_frame();
-// The time the next built frame will be on screen. vw's frame pacing sets it
-// before an animation frame's build, so tweens are sampled at evenly spaced
-// presentation times rather than whenever the build happened to run; the
-// next begin_animation_frame() uses it once.
-void set_next_frame_time(std::chrono::steady_clock::time_point time);
 bool animations_active();
 // Keeps rendering frames for one more refresh.
 void request_animation_continuation();
+// The time the frame being built will be on screen.
 std::chrono::steady_clock::time_point animation_time();
 
 }  // namespace vw

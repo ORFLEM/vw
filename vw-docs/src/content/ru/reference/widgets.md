@@ -52,10 +52,10 @@ ui.rectangle({.width = 320, .height = 120, .radius = 24,
 | `text`, `font`, `size`, `weight` | содержимое и семейство fontconfig, размер в пикселях, насыщенность (`vw::weight::regular`, `semibold`, `bold`, `black`…) |
 | `color` | цвет текста |
 | `max_width`, `max_lines` | перенос в пределах ширины; `0` строк — без ограничения |
-| `align` | `start`, `center`, `end` |
-| `ellipsize` | `none`, `start`, `middle`, `end` |
-| `direction` | `auto` (по первой сильной букве), `ltr`, `rtl` |
-| `clusters` | `extended` (по умолчанию Unicode: знаки, конъюнкты и эмодзи не делятся), `legacy` (интервальные знаки, препозитивные буквы и индийские конъюнкты могут делиться) |
+| `align` | `vw::TextAlign::start`, `center`, `end` |
+| `ellipsize` | `vw::TextEllipsize::none`, `start`, `middle`, `end` |
+| `direction` | `vw::TextDirection::automatic` (по первой сильной букве), `ltr`, `rtl` |
+| `clusters` | `vw::TextClusters::extended` (по умолчанию Unicode: знаки, конъюнкты и эмодзи не делятся), `legacy` (интервальные знаки, препозитивные буквы и индийские конъюнкты могут делиться) |
 | `cluster_fonts` | `false` (по умолчанию): подбор шрифта не делит расширенные кластеры; `true`: делит по `clusters` |
 
 Возвращённый виджет имеет логический размер текста — готов к центрированию через `ui.move`.

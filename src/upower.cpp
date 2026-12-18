@@ -59,7 +59,7 @@ Device fetch_device(dbus::Connection* connection, const std::string& path) {
   device.power_supply = dbus::get_bool(map, "PowerSupply");
   device.rechargeable = dbus::get_bool(map, "IsRechargeable");
   device.icon_name = dbus::get_string(map, "IconName");
-  device.warning_level = static_cast<std::uint32_t>(dbus::get_int(map, "WarningLevel", 1));
+  device.warning_level = static_cast<WarningLevel>(dbus::get_int(map, "WarningLevel", 1));
   return device;
 }
 

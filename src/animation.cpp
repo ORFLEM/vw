@@ -1,4 +1,5 @@
 #include "vw/animation.hpp"
+#include "internal.hpp"
 
 #include <algorithm>
 #include <array>

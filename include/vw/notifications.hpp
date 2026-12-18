@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // An org.freedesktop.Notifications daemon (spec 1.2) on its own thread, and
@@ -21,6 +22,10 @@
 //   CloseNotification closed by the sender (reason 3) and gone
 // Transient notifications never enter the history.
 namespace vw::notifications {
+
+enum class Urgency : std::uint8_t { low, normal, critical };
+// The spec's NotificationClosed reasons; none while open.
+enum class CloseReason : std::uint32_t { none, expired, dismissed, closed_by_sender, undefined };
 
 struct Action {
   std::string key;
@@ -45,8 +50,7 @@ struct Notification {
   std::string image;
   std::string category;
   std::vector<Action> actions;
-  // 0 low, 1 normal, 2 critical
-  std::uint8_t urgency = 1;
+  Urgency urgency = Urgency::normal;
   // Progress 0-100 from the "value" hint; -1 without one.
   int value = -1;
   bool resident = false;
@@ -56,8 +60,7 @@ struct Notification {
   // Still to be shown as a popup.
   bool popup = false;
   bool closed = false;
-  // Freedesktop reason: 1 expired, 2 dismissed, 3 closed by the sender.
-  std::uint32_t close_reason = 0;
+  CloseReason close_reason = CloseReason::none;
   // Unix seconds.
   std::int64_t timestamp = 0;
   // Milliseconds; 0 never expires.
@@ -93,7 +96,7 @@ void hide_popup(std::uint32_t id);
 void hide_popups();
 // Sends ActionInvoked; a notification that is not resident then closes as
 // dismissed.
-bool invoke(std::uint32_t id, const std::string& action_key);
+bool invoke(std::uint32_t id, std::string_view action_key);
 // The default action: "default" if offered, else the only action.
 bool activate(std::uint32_t id);
 // Dismisses everything.

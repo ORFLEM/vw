@@ -22,7 +22,7 @@
 #include <utility>
 #include <vector>
 
-namespace vw {
+namespace vw::capture {
 namespace {
 
 namespace generated = zwayland::generated;
@@ -85,7 +85,7 @@ struct FrameProtocol {
 
 struct WindowEntry {
   Proxy* handle = nullptr;
-  CaptureWindow info;
+  Window info;
   bool closed = false;
 };
 
@@ -135,14 +135,14 @@ class Capturer {
 
   bool windows_available() const { return toplevels_ != nullptr; }
 
-  std::vector<CaptureWindow> windows() const {
-    std::vector<CaptureWindow> result;
+  std::vector<Window> windows() const {
+    std::vector<Window> result;
     for (const auto& entry : windows_)
       if (!entry->closed) result.push_back(entry->info);
     return result;
   }
 
-  Bitmap capture_output(const CaptureProps& props) {
+  Bitmap capture_output(const Props& props) {
     if (manager_ == nullptr || shm_ == nullptr)
       throw std::runtime_error("compositor does not offer wlr-screencopy");
     const auto output = std::ranges::find_if(outputs_, [&](const auto& entry) {
@@ -483,11 +483,11 @@ auto with_capturer(Work&& work) {
 
 }  // namespace
 
-Bitmap capture_output(const CaptureProps& props) {
+Bitmap output(const Props& props) {
   return with_capturer([&](Capturer& capturer) { return capturer.capture_output(props); });
 }
 
-bool window_capture_available() {
+bool windows_available() {
   try {
     return with_capturer([](Capturer& capturer) { return capturer.windows_available(); });
   } catch (...) {
@@ -495,15 +495,15 @@ bool window_capture_available() {
   }
 }
 
-std::vector<CaptureWindow> capture_windows() {
+std::vector<Window> windows() {
   return with_capturer([](Capturer& capturer) { return capturer.windows(); });
 }
 
-Bitmap capture_window(std::uint64_t id, bool cursor) {
+Bitmap window(std::uint64_t id, bool cursor) {
   return with_capturer([&](Capturer& capturer) { return capturer.capture_window(id, cursor); });
 }
 
-int capture_event_fd() {
+int event_fd() {
   try {
     return with_capturer([](Capturer& capturer) { return capturer.fd(); });
   } catch (...) {
@@ -511,7 +511,7 @@ int capture_event_fd() {
   }
 }
 
-bool drain_capture_events() {
+bool drain_events() {
   try {
     return with_capturer([](Capturer& capturer) { return capturer.drain(); });
   } catch (...) {
@@ -519,4 +519,4 @@ bool drain_capture_events() {
   }
 }
 
-}  // namespace vw
+}  // namespace vw::capture

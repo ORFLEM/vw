@@ -60,9 +60,14 @@ bool image_ready(const std::filesystem::path& path);
 int image_event_fd();
 bool drain_image_events();
 
-// Prepare caller-owned rasters without retaining the decoded source in the shared image cache.
-Bitmap load_preview_bitmap(const std::filesystem::path&, float, float);
-Bitmap load_backdrop_bitmap(const std::filesystem::path&, float, float);
-std::pair<float,float> add_prepared_image(Scene&, const Bitmap&, float, float, const Rectangle&);
+// Decodes a file scaled and cropped to cover width x height, for pixels the
+// caller keeps (wallpapers, previews): the image cache does not hold on to
+// the source. Throws when the file cannot be decoded.
+Bitmap load_cover_bitmap(const std::filesystem::path& path, float width, float height);
+// Draws a bitmap already at its final size, from load_cover_bitmap, without
+// resampling it again. Throws when the bitmap is empty or the size is not
+// positive.
+std::pair<float, float> add_prepared_image(Scene& scene, const Bitmap& bitmap, float width,
+                                           float height, const Rectangle& style);
 
 }  // namespace vw

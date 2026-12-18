@@ -7,13 +7,13 @@ zwwm распознаёт касания, которые начинаются у
 
 | Функция | Значение |
 | --- | --- |
-| `watch_edge_swipes(edges)` | следить за свайпами от `Edge::top`, `bottom`, `left`, `right` (через ИЛИ); `0` перестаёт |
+| `watch_edge_swipes(edges)` | следить за свайпами от `Edge::top`, `bottom`, `left`, `right` (через `|`); `Edge::none` перестаёт |
 | `take_edge_swipes()` | свайпы с прошлого вызова: `phase` (`began`, `progress`, `ended`), `edge`, `distance`, `lateral`, `velocity`, `cancelled` |
 
 Свайпы приходят через `vw::zwwm::event_fd()`, как и все остальные события zwwm. `distance` — насколько палец сдвинулся внутрь экрана; тяните им панель, пока свайп идёт, а на `ended` решайте по `distance` и `velocity`:
 
 ```cpp
-vw::zwwm::watch_edge_swipes(vw::zwwm::left);
+vw::zwwm::watch_edge_swipes(vw::zwwm::Edge::left);
 app.on_event(vw::zwwm::event_fd(), [] {
   const bool changed = vw::zwwm::drain_events();
   const auto swipes = vw::zwwm::take_edge_swipes();

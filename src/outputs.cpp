@@ -208,7 +208,7 @@ Output current_output() {
   return all.empty() ? Output{} : std::move(all.front());
 }
 
-void set_current_output(std::optional<Output> output) { building = std::move(output); }
+void detail::set_current_output(std::optional<Output> output) { building = std::move(output); }
 
 int output_event_fd() { return watcher().fd(); }
 

@@ -1017,7 +1017,11 @@ class Builder {
         } else if (name == "color") p.color = value.color();
         else if (name == "max_width") p.max_width = f();
         else if (name == "max_lines") p.max_lines = static_cast<int>(value.number());
-        else if (name == "align") p.align = value.text();
+        else if (name == "align") {
+          static const std::map<std::string, vw::TextAlign, std::less<>> aligns{
+              {"start", vw::TextAlign::start}, {"center", vw::TextAlign::center}, {"end", vw::TextAlign::end}};
+          p.align = aligns.at(value.text());
+        }
         else if (name == "pixel_snap") p.pixel_snap = value.boolean();
         else if (name == "padding") p.place.margin = margin_of(value);
         else if (name == "input") p.input = make_input(value);

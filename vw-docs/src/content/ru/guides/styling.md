@@ -71,10 +71,10 @@ ui.Rectangle(width: 200, height: 44, radius: 12, color: "transparent",
 | `size` | в пикселях |
 | `weight` | `vw::weight::thin`, `light`, `regular`, `medium`, `semibold`, `bold`, `black` или число |
 | `color` | любой цвет, с альфой для более тихого текста |
-| `max_width`, `max_lines`, `ellipsize` | перенос и обрезка длинного текста: `none`, `start`, `middle`, `end` |
-| `align` | `start`, `center`, `end` для строк перенесённого текста |
-| `direction` | `auto`, `ltr`, `rtl`: направление абзаца; `start` и `end` следуют ему |
-| `clusters` | `extended`, `legacy`: где перенос и `ellipsize` могут резать внутри слова |
+| `max_width`, `max_lines`, `ellipsize` | перенос и обрезка длинного текста: `vw::TextEllipsize::none`, `start`, `middle`, `end` |
+| `align` | `vw::TextAlign::start`, `center`, `end` для строк перенесённого текста |
+| `direction` | `vw::TextDirection::automatic`, `ltr`, `rtl`: направление абзаца; `start` и `end` следуют ему |
+| `clusters` | `vw::TextClusters::extended`, `legacy`: где перенос и `ellipsize` могут резать внутри слова |
 | `cluster_fonts` | `true`: подбор шрифта тоже следует `clusters` |
 
 Текст шейпится HarfBuzz и раскладывается самим vw (Unicode bidi и перенос строк), так что лигатуры, эмодзи (включая COLRv1) и письменность справа налево выглядят так, как задумано шрифтом.

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // The system tray: StatusNotifierItem (KDE/AppIndicator) icons and their
@@ -60,17 +61,17 @@ bool available();
 std::vector<Item> items();
 
 // x and y are screen coordinates for the item's own popups, where known.
-bool activate(const std::string& id, int x = 0, int y = 0);
-bool secondary_activate(const std::string& id, int x = 0, int y = 0);
+bool activate(std::string_view id, int x = 0, int y = 0);
+bool secondary_activate(std::string_view id, int x = 0, int y = 0);
 // The item draws its own menu; rarely works on Wayland, prefer menu().
-bool context_menu(const std::string& id, int x = 0, int y = 0);
+bool context_menu(std::string_view id, int x = 0, int y = 0);
 // delta in wheel steps; horizontal for sideways scrolling.
-bool scroll(const std::string& id, int delta, bool horizontal = false);
+bool scroll(std::string_view id, int delta, bool horizontal = false);
 
 // The item's menu tree (the root's children); cached until the item reports
 // a change, so it is cheap to call while building.
-std::vector<MenuEntry> menu(const std::string& id);
-bool activate_menu(const std::string& id, std::int32_t entry);
+std::vector<MenuEntry> menu(std::string_view id);
+bool activate_menu(std::string_view id, std::int32_t entry);
 
 int event_fd();
 bool drain_events();

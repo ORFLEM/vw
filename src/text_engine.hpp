@@ -12,10 +12,10 @@
 
 namespace vw::detail {
 
-enum class TextAlign : std::uint8_t { start, center, end };
-enum class TextEllipsize : std::uint8_t { none, start, middle, end };
-enum class TextClusters : std::uint8_t { extended, legacy };
-using TextDirection = bidi::Direction;
+using vw::TextAlign;
+using vw::TextClusters;
+using vw::TextDirection;
+using vw::TextEllipsize;
 
 struct FontSpec {
   std::string_view family = "sans-serif";

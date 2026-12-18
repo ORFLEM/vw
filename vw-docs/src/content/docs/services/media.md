@@ -16,7 +16,7 @@ Player state is refreshed from player signals on a background thread; position i
 | `set_position(seconds)` | seeks the active player |
 | `event_fd()`, `drain_events()` | rebuild on changes |
 
-`Player` has `service`, `name`, `title`, `artist`, `album`, `art_url`, `lyrics` (when the player exposes them), `track_id`, `playback_status`, `position`, `length` (seconds) and `can_go_previous`, `can_play`, `can_pause`, `can_go_next`.
+`Player` has `service`, `name`, `title`, `artist`, `album`, `art_url`, `lyrics` (when the player exposes them), `track_id`, `playback_status` (`PlaybackStatus::stopped`, `playing`, `paused`), `position`, `length` (seconds) and `can_go_previous`, `can_play`, `can_pause`, `can_go_next`.
 
 ## PipeWire — `vw/pipewire.hpp`
 

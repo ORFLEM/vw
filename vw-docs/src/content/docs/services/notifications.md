@@ -47,7 +47,7 @@ Each list is a cached snapshot rebuilt only after a change, and theme icons are 
 
 ## Notification
 
-`id`, `app_name`, `app_icon`, `summary`, `body` (may carry the spec's markup subset), `actions` (`{key, label}`), `urgency` (0–2), `value` (progress hint, −1 without), `category`, `desktop_entry`, `resident`, `transient`, `action_icons`, `popup`, `closed`, `close_reason`, `timestamp` (Unix seconds), `expire_timeout` (ms; 0 never).
+`id`, `app_name`, `app_icon`, `summary`, `body` (may carry the spec's markup subset), `actions` (`{key, label}`), `urgency` (`Urgency::low`, `normal`, `critical`), `value` (progress hint, −1 without), `category`, `desktop_entry`, `resident`, `transient`, `action_icons`, `popup`, `closed`, `close_reason`, `timestamp` (Unix seconds), `expire_timeout` (ms; 0 never).
 
 `icon` and `image` are ready-to-draw paths: the app's icon (from `app_icon` or the desktop entry) and the notification's own picture (`image-data`, written to a PNG that lives with the notification, or `image-path`).
 

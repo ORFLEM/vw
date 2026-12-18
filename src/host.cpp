@@ -1,4 +1,5 @@
 #include "vw/host.hpp"
+#include "internal.hpp"
 #include "vw/auth.hpp"
 
 #include <atomic>

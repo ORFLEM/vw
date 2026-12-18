@@ -52,10 +52,10 @@ Two stops along an axis is what rectangles do; for angles, more stops or radial 
 | `text`, `font`, `size`, `weight` | content and fontconfig family, pixel size, weight (`vw::weight::regular`, `semibold`, `bold`, `black`…) |
 | `color` | text colour |
 | `max_width`, `max_lines` | wrap within a width; `0` lines is unlimited |
-| `align` | `start`, `center`, `end` |
-| `ellipsize` | `none`, `start`, `middle`, `end` |
-| `direction` | `auto` (from the first strong letter), `ltr`, `rtl` |
-| `clusters` | `extended` (Unicode default: marks, conjuncts and emoji stay whole), `legacy` (spacing marks, prepended letters and Indic conjuncts may be split) |
+| `align` | `vw::TextAlign::start`, `center`, `end` |
+| `ellipsize` | `vw::TextEllipsize::none`, `start`, `middle`, `end` |
+| `direction` | `vw::TextDirection::automatic` (from the first strong letter), `ltr`, `rtl` |
+| `clusters` | `vw::TextClusters::extended` (Unicode default: marks, conjuncts and emoji stay whole), `legacy` (spacing marks, prepended letters and Indic conjuncts may be split) |
 | `cluster_fonts` | `false` (default): font fallback keeps extended clusters whole; `true`: it splits at `clusters` too |
 
 The returned widget has the text's logical size, ready for centring with `ui.move`.

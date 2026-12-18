@@ -1,4 +1,5 @@
 #include "vw/wayland.hpp"
+#include "internal.hpp"
 #include "vw/animation.hpp"
 #include "vw/app.hpp"
 #include "vw/host.hpp"

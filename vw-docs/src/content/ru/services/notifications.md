@@ -47,7 +47,7 @@ for (const auto& n : vw::notifications::history()) draw_in_centre(n);
 
 ## Notification
 
-`id`, `app_name`, `app_icon`, `summary`, `body` (может содержать подмножество разметки из спецификации), `actions` (`{key, label}`), `urgency` (0–2), `value` (подсказка прогресса, −1 если нет), `category`, `desktop_entry`, `resident`, `transient`, `action_icons`, `popup`, `closed`, `close_reason`, `timestamp` (секунды Unix), `expire_timeout` (мс; 0 — никогда).
+`id`, `app_name`, `app_icon`, `summary`, `body` (может содержать подмножество разметки из спецификации), `actions` (`{key, label}`), `urgency` (`Urgency::low`, `normal`, `critical`), `value` (подсказка прогресса, −1 если нет), `category`, `desktop_entry`, `resident`, `transient`, `action_icons`, `popup`, `closed`, `close_reason`, `timestamp` (секунды Unix), `expire_timeout` (мс; 0 — никогда).
 
 `icon` и `image` — готовые к рисованию пути: иконка приложения (из `app_icon` или desktop-файла) и собственная картинка уведомления (`image-data`, записанная в PNG, который живёт вместе с уведомлением, или `image-path`).
 

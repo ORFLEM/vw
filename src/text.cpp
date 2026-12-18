@@ -108,34 +108,6 @@ std::uint32_t pack_rgb(const std::array<float, 4>& color) {
          static_cast<std::uint32_t>(channel(color[2]));
 }
 
-TextAlign parse_align(std::string_view value) {
-  if (value == "start" || value == "left") return TextAlign::start;
-  if (value == "center") return TextAlign::center;
-  if (value == "end" || value == "right") return TextAlign::end;
-  throw std::invalid_argument("text align must be start, center, or end");
-}
-
-TextDirection parse_direction(std::string_view value) {
-  if (value == "auto") return TextDirection::automatic;
-  if (value == "ltr") return TextDirection::ltr;
-  if (value == "rtl") return TextDirection::rtl;
-  throw std::invalid_argument("text direction must be auto, ltr, or rtl");
-}
-
-TextEllipsize parse_ellipsize(std::string_view value) {
-  if (value == "none") return TextEllipsize::none;
-  if (value == "start") return TextEllipsize::start;
-  if (value == "middle") return TextEllipsize::middle;
-  if (value == "end") return TextEllipsize::end;
-  throw std::invalid_argument("text ellipsize must be none, start, middle, or end");
-}
-
-TextClusters parse_clusters(std::string_view value) {
-  if (value == "extended") return TextClusters::extended;
-  if (value == "legacy") return TextClusters::legacy;
-  throw std::invalid_argument("text clusters must be extended or legacy");
-}
-
 class TextRenderer {
  public:
   TextRenderer() {
@@ -318,7 +290,7 @@ Pixels shifted_text(const ShiftedText& text, int quarter_x, int quarter_y) {
 std::vector<std::size_t> grapheme_offsets(std::string_view text) { return detail::grapheme_offsets(text); }
 
 std::vector<CaretStop> caret_stops(std::string_view text, std::string_view font, float size,
-                                   int weight, std::string_view direction) {
+                                   int weight, TextDirection direction) {
   if (!std::isfinite(size) || size <= 0.0F)
     throw std::invalid_argument("text size must be positive and finite");
   TextKey key;
@@ -326,7 +298,7 @@ std::vector<CaretStop> caret_stops(std::string_view text, std::string_view font,
   key.family.assign(font.empty() ? "sans-serif" : font);
   key.size_bits = std::bit_cast<std::uint32_t>(size);
   key.weight = weight;
-  key.direction = parse_direction(direction);
+  key.direction = direction;
   return text_renderer().caret_stops(key, size);
 }
 
@@ -364,10 +336,10 @@ std::pair<float, float> add_text(Scene& scene, std::string_view text,
   key.color_rgb = alpha_mask ? 0U : pack_rgb(style.color);
   key.weight = weight;
   key.max_lines = options.max_lines;
-  key.align = parse_align(options.align);
-  key.ellipsize = parse_ellipsize(options.ellipsize);
-  key.direction = parse_direction(options.direction);
-  key.clusters = parse_clusters(options.clusters);
+  key.align = options.align;
+  key.ellipsize = options.ellipsize;
+  key.direction = options.direction;
+  key.clusters = options.clusters;
   key.cluster_fonts = options.cluster_fonts;
   key.padded = !options.pixel_snap;
 

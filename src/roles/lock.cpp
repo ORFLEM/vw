@@ -2,6 +2,7 @@
 // its output configures. Input follows whichever lock surface last received
 // keyboard or pointer focus.
 #include "role.hpp"
+#include "../internal.hpp"
 
 #include "vw/host.hpp"
 

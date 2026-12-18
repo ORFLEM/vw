@@ -46,12 +46,18 @@ Result set_cursor(std::string_view theme, std::uint32_t size);
 // Touch swipes that start at an output edge. The compositor recognises them
 // and keeps the touch away from other clients; the shell decides what a
 // swipe does, e.g. drags a sidebar open with `distance`.
-enum Edge : std::uint32_t { top = 1, bottom = 2, left = 4, right = 8 };
+enum class Edge : std::uint32_t { none = 0, top = 1, bottom = 2, left = 4, right = 8 };
+constexpr Edge operator|(Edge a, Edge b) {
+  return static_cast<Edge>(static_cast<std::uint32_t>(a) | static_cast<std::uint32_t>(b));
+}
+constexpr Edge operator&(Edge a, Edge b) {
+  return static_cast<Edge>(static_cast<std::uint32_t>(a) & static_cast<std::uint32_t>(b));
+}
 
 struct EdgeSwipe {
   enum class Phase { began, progress, ended };
   Phase phase = Phase::began;
-  Edge edge = top;
+  Edge edge = Edge::none;
   // Where the touch went down, output-local; set on began.
   float x = 0;
   float y = 0;
@@ -64,10 +70,10 @@ struct EdgeSwipe {
   bool cancelled = false;
 };
 
-// Follows swipes from `edges` (Edge bits ORed together); 0 stops. Swipes are
+// Follows swipes from `edges` (Edge::left | Edge::right); Edge::none stops. Swipes are
 // delivered through event_fd()/drain_events() and collected with
 // take_edge_swipes(), oldest first. Throws without the protocol.
-void watch_edge_swipes(std::uint32_t edges);
+void watch_edge_swipes(Edge edges);
 std::vector<EdgeSwipe> take_edge_swipes();
 
 // Readable when compositor state changes, or -1 without zwwm; see

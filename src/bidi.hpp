@@ -4,9 +4,11 @@
 #include <cstdint>
 #include <vector>
 
+#include "vw/text.hpp"
+
 namespace vw::detail::bidi {
 
-enum class Direction : std::uint8_t { automatic, ltr, rtl };
+using Direction = vw::TextDirection;
 
 struct Paragraph {
   std::uint8_t level = 0;

@@ -7,13 +7,13 @@ zwwm recognises touches that start at an output edge and keeps them away from ot
 
 | Function | Meaning |
 | --- | --- |
-| `watch_edge_swipes(edges)` | follow swipes from `Edge::top`, `bottom`, `left`, `right` (ORed); `0` stops |
+| `watch_edge_swipes(edges)` | follow swipes from `Edge::top`, `bottom`, `left`, `right` (ORed with `|`); `Edge::none` stops |
 | `take_edge_swipes()` | swipes since the last call: `phase` (`began`, `progress`, `ended`), `edge`, `distance`, `lateral`, `velocity`, `cancelled` |
 
 Swipes arrive through `vw::zwwm::event_fd()` like every other zwwm event. `distance` is how far the finger has moved inwards; drag a panel with it while the swipe is in progress, then decide on `ended` from `distance` and `velocity`:
 
 ```cpp
-vw::zwwm::watch_edge_swipes(vw::zwwm::left);
+vw::zwwm::watch_edge_swipes(vw::zwwm::Edge::left);
 app.on_event(vw::zwwm::event_fd(), [] {
   const bool changed = vw::zwwm::drain_events();
   const auto swipes = vw::zwwm::take_edge_swipes();

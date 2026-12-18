@@ -71,10 +71,10 @@ Facet's rows, columns and grids take `bg`, `radius`, `border_width` and `border_
 | `size` | pixels |
 | `weight` | `vw::weight::thin`, `light`, `regular`, `medium`, `semibold`, `bold`, `black`, or a number |
 | `color` | any color, with alpha for quieter text |
-| `max_width`, `max_lines`, `ellipsize` | wrap and cut long text: `none`, `start`, `middle`, `end` |
-| `align` | `start`, `center`, `end` for the lines of wrapped text |
-| `direction` | `auto`, `ltr`, `rtl`: paragraph direction; `start` and `end` follow it |
-| `clusters` | `extended`, `legacy`: where wrapping and `ellipsize` may cut inside a word |
+| `max_width`, `max_lines`, `ellipsize` | wrap and cut long text: `vw::TextEllipsize::none`, `start`, `middle`, `end` |
+| `align` | `vw::TextAlign::start`, `center`, `end` for the lines of wrapped text |
+| `direction` | `vw::TextDirection::automatic`, `ltr`, `rtl`: paragraph direction; `start` and `end` follow it |
+| `clusters` | `vw::TextClusters::extended`, `legacy`: where wrapping and `ellipsize` may cut inside a word |
 | `cluster_fonts` | `true`: font fallback follows `clusters` as well |
 
 Text is shaped with HarfBuzz and laid out by vw itself (Unicode bidi and line breaking), so ligatures, emoji (including COLRv1) and right-to-left scripts render as the font intends.

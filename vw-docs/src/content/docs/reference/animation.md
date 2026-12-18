@@ -8,7 +8,7 @@ double vw::animate(std::string_view id, double target, const vw::AnimationOption
 std::optional<vw::Easing> vw::parse_easing(std::string_view name);
 void vw::request_animation_continuation();
 bool vw::animations_active();
-void vw::begin_animation_frame();
+std::chrono::steady_clock::time_point vw::animation_time();
 ```
 
 ## AnimationOptions
@@ -30,4 +30,4 @@ void vw::begin_animation_frame();
 
 ## Frame semantics
 
-`vw::App` calls `begin_animation_frame()` before each build and reads `animations_active()` after it: a build in which any tween is still moving (or that called `request_animation_continuation()`) asks for another frame. Tweens live for the program's lifetime and are keyed only by id, so ids should be stable for one logical value and fresh for one-shot effects.
+`vw::App` starts a frame before each build and reads `animations_active()` after it: a build in which any tween is still moving (or that called `request_animation_continuation()`) asks for another frame. Tweens live for the program's lifetime and are keyed only by id, so ids should be stable for one logical value and fresh for one-shot effects.

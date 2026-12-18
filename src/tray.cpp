@@ -476,8 +476,8 @@ Tray& tray() {
 }
 
 // Fire-and-forget: items may block while showing their own UI.
-bool item_call(const std::string& id, const char* method, std::vector<Value> arguments) {
-  const auto address = tray().address(id);
+bool item_call(std::string_view id, const char* method, std::vector<Value> arguments) {
+  const auto address = tray().address(std::string(id));
   dbus::Connection* bus = tray().monitor().connection();
   if (!address || bus == nullptr) return false;
   bus->call_async(Message::method_call(address->first, address->second, item_interface, method, std::move(arguments)));
@@ -490,23 +490,23 @@ void start() { tray().monitor(); }
 bool available() { return tray().available(); }
 std::vector<Item> items() { return tray().items(); }
 
-bool activate(const std::string& id, int x, int y) {
+bool activate(std::string_view id, int x, int y) {
   return item_call(id, "Activate", {Value::int32(x), Value::int32(y)});
 }
-bool secondary_activate(const std::string& id, int x, int y) {
+bool secondary_activate(std::string_view id, int x, int y) {
   return item_call(id, "SecondaryActivate", {Value::int32(x), Value::int32(y)});
 }
-bool context_menu(const std::string& id, int x, int y) {
+bool context_menu(std::string_view id, int x, int y) {
   return item_call(id, "ContextMenu", {Value::int32(x), Value::int32(y)});
 }
-bool scroll(const std::string& id, int delta, bool horizontal) {
+bool scroll(std::string_view id, int delta, bool horizontal) {
   return item_call(id, "Scroll", {Value::int32(delta), Value::string(horizontal ? "horizontal" : "vertical")});
 }
 
-std::vector<MenuEntry> menu(const std::string& id) { return tray().menu(id); }
+std::vector<MenuEntry> menu(std::string_view id) { return tray().menu(std::string(id)); }
 
-bool activate_menu(const std::string& id, std::int32_t entry) {
-  const auto address = tray().menu_address(id);
+bool activate_menu(std::string_view id, std::int32_t entry) {
+  const auto address = tray().menu_address(std::string(id));
   dbus::Connection* bus = tray().monitor().connection();
   if (!address || bus == nullptr) return false;
   // Fire-and-forget: the item may open a window before replying. It reports

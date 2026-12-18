@@ -1,5 +1,6 @@
 // xdg-shell toplevels: ordinary application windows.
 #include "role.hpp"
+#include "../internal.hpp"
 
 #include "vw/host.hpp"
 
