@@ -100,7 +100,7 @@
         default = {
           type = "app";
           program = nixpkgs.lib.getExe pkgs.vw;
-          meta.description = "vw's Lua frontend";
+          meta.description = "Start a vw project (vw --init)";
         };
       });
 

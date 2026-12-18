@@ -18,7 +18,6 @@
   harfbuzz,
   libxkbcommon,
   libxml2,
-  lua5_4,
   nlohmann_json,
   pam,
   pipewire,
@@ -37,7 +36,7 @@ clangStdenv.mkDerivation {
   nativeBuildInputs = [ cmake ninja pkg-config shaderc wayland-scanner ];
   buildInputs = [
     # libxml2: zwwm's zwayland-scanner, built with vw, reads protocol XML with it.
-    cairo fontconfig freetype harfbuzz libxkbcommon libxml2 lua5_4
+    cairo fontconfig freetype harfbuzz libxkbcommon libxml2
     pam pipewire quickjs vulkan-headers vulkan-loader wayland
     wayland-protocols
   ];

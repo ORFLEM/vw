@@ -1,6 +1,8 @@
 #include "vw/ui.hpp"
 #include "vw/animation.hpp"
+#if VW_HAS_CANVAS
 #include "vw/canvas.hpp"
+#endif
 #include "vw/host.hpp"
 #include "vw/icon.hpp"
 #include "vw/image.hpp"
@@ -248,6 +250,7 @@ Rectangle scroll_style(const Placement& place, float width, float height, float 
   return style;
 }
 
+#if VW_HAS_CANVAS
 std::string canvas_source(const CanvasProps& props) {
   if (!props.code.empty()) return props.code;
   struct Script { std::filesystem::file_time_type modified; std::string code; };
@@ -262,6 +265,7 @@ std::string canvas_source(const CanvasProps& props) {
   }
   return found->second.code;
 }
+#endif
 
 std::uint32_t surface_dimension(float value, const char* what) {
   if (!std::isfinite(value) || value > 8192.0F)
@@ -442,6 +446,10 @@ Widget Ui::image(const ImageProps& props) {
 }
 
 Widget Ui::canvas(const CanvasProps& props) {
+#if !VW_HAS_CANVAS
+  (void)props;
+  throw std::logic_error("vw was built without canvas (VW_WITH_CANVAS=OFF)");
+#else
   if (props.id.empty()) throw std::invalid_argument("canvas requires an id");
   if (props.code.empty() && props.script.empty())
     throw std::invalid_argument("canvas requires code or script");
@@ -455,6 +463,7 @@ Widget Ui::canvas(const CanvasProps& props) {
   const std::size_t begin = scene_.rectangles.size();
   const auto [width, height] = add_canvas(scene_, props.id, code, style, props.animate);
   return push(begin, width, height, style, props.input);
+#endif
 }
 
 void reset_text_field(std::string_view id) { text_field_states().erase(std::string(id)); }

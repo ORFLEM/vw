@@ -3,13 +3,20 @@
 include(CMakeFindDependencyMacro)
 find_dependency(nlohmann_json)
 
+# The services this vw was built with: find_package(vw COMPONENTS mpris tray).
+set(VW_SERVICES "@VW_BUILT_COMPONENTS@")
+
 # A static libvw leaves its libraries to the program that links it.
 set(VW_STATIC @VW_STATIC@)
 if(VW_STATIC)
   find_dependency(Vulkan)
   find_dependency(PkgConfig)
-  foreach(module "FREETYPE freetype2" "FONTCONFIG fontconfig" "HARFBUZZ harfbuzz"
-                 "PIPEWIRE libpipewire-0.3" "XKBCOMMON xkbcommon" "CAIRO cairo")
+  set(modules "FREETYPE freetype2" "FONTCONFIG fontconfig" "HARFBUZZ harfbuzz"
+              "XKBCOMMON xkbcommon" "CAIRO cairo")
+  if("pipewire" IN_LIST VW_SERVICES)
+    list(APPEND modules "PIPEWIRE libpipewire-0.3")
+  endif()
+  foreach(module IN LISTS modules)
     separate_arguments(module)
     list(GET module 0 prefix)
     list(GET module 1 name)
@@ -26,4 +33,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/VwShaders.cmake")
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/VwFacet.cmake")
   include("${CMAKE_CURRENT_LIST_DIR}/VwFacet.cmake")
 endif()
+foreach(component IN LISTS vw_FIND_COMPONENTS)
+  set(vw_${component}_FOUND FALSE)
+  if(TARGET vw::${component})
+    set(vw_${component}_FOUND TRUE)
+  endif()
+endforeach()
 check_required_components(vw)
