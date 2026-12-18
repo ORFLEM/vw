@@ -110,6 +110,22 @@ foreach(shader IN LISTS VW_SHADER_NAMES)
 endforeach()
 add_custom_target(vw-shaders DEPENDS ${VW_SHADER_OUTPUTS})
 
+# vw_embed(<header> <file> <symbol>): the file's bytes as a C++ array.
+function(vw_embed header input symbol)
+  add_custom_command(
+    OUTPUT "${header}"
+    COMMAND "${CMAKE_COMMAND}" -DINPUT=${input} -DOUTPUT=${header} -DNAME=${symbol}
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VwEmbed.cmake"
+    DEPENDS "${input}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/VwEmbed.cmake"
+    VERBATIM)
+endfunction()
+set(VW_SHADER_HEADERS)
+foreach(shader IN LISTS VW_SHADER_NAMES)
+  vw_embed("${CMAKE_CURRENT_BINARY_DIR}/embed/${shader}_vws.hpp"
+           "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.vws" ${shader}_vws)
+  list(APPEND VW_SHADER_HEADERS "${CMAKE_CURRENT_BINARY_DIR}/embed/${shader}_vws.hpp")
+endforeach()
+
 # libvw: the C++ API (vw/vw.hpp). Wayland, Vulkan and the toolkit libraries
 # are private, so consumers only need nlohmann_json.
 # A static libvw links into the program itself: a shell ships as one binary
@@ -145,7 +161,8 @@ add_library(vw_core ${VW_LIBRARY_TYPE}
   src/roles/lock.cpp
   src/roles/role.cpp
   src/roles/toplevel.cpp
-  src/wayland.cpp)
+  src/wayland.cpp
+  ${VW_SHADER_HEADERS})
 add_library(vw::core ALIAS vw_core)
 set_target_properties(vw_core PROPERTIES
   OUTPUT_NAME vw
@@ -186,7 +203,7 @@ if(VW_STATIC)
     target_sources(vw_core PRIVATE ${sources})
   endforeach()
 endif()
-# Built-in shaders are #embed-ed into renderer.cpp; VW_SHADER_DIR can point
+# Built-in shaders are compiled into renderer.cpp; VW_SHADER_DIR can point
 # at newer .vws files while working on them.
 if(VW_ENABLE_SOFTWARE_FALLBACK)
   target_compile_definitions(vw_core PRIVATE VW_ENABLE_SOFTWARE_FALLBACK=1)
@@ -195,7 +212,6 @@ target_compile_definitions(vw_core PRIVATE VW_VERSION="${PROJECT_VERSION}"
   # Shaders compiled at runtime find <vw/shader.glsl> here.
   VW_SHADER_INCLUDE_DIRS="${CMAKE_CURRENT_SOURCE_DIR}/include:${CMAKE_INSTALL_FULL_INCLUDEDIR}")
 target_compile_options(vw_core PRIVATE -Wall -Wextra -Wpedantic)
-set_source_files_properties(src/renderer.cpp src/init.cpp PROPERTIES COMPILE_OPTIONS -Wno-c23-extensions)
 
 # Services: one library each, vw::<name>, built with VW_WITH_<NAME>. Linking
 # one defines VW_HAS_<NAME>, which <vw/vw.hpp> uses to include its header.
@@ -365,7 +381,15 @@ endif()
 # The vw command: starts projects with --init and --init-nix.
 option(VW_BUILD_CLI "Build the vw command" ON)
 if(VW_BUILD_CLI)
-  add_executable(vw src/init.cpp src/main.cpp)
+  set(VW_TEMPLATE_HEADERS)
+  foreach(file CMakeLists.txt main.cpp .gitignore flake.nix)
+    string(MAKE_C_IDENTIFIER "template_${file}" symbol)
+    vw_embed("${CMAKE_CURRENT_BINARY_DIR}/embed/${symbol}.hpp"
+             "${CMAKE_CURRENT_SOURCE_DIR}/templates/default/${file}" ${symbol})
+    list(APPEND VW_TEMPLATE_HEADERS "${CMAKE_CURRENT_BINARY_DIR}/embed/${symbol}.hpp")
+  endforeach()
+  add_executable(vw src/init.cpp src/main.cpp ${VW_TEMPLATE_HEADERS})
+  target_include_directories(vw PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
   target_compile_definitions(vw PRIVATE VW_VERSION="${PROJECT_VERSION}")
   target_compile_options(vw PRIVATE -Wall -Wextra -Wpedantic)
   install(TARGETS vw RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

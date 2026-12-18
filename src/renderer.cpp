@@ -34,16 +34,11 @@
 #include <unistd.h>
 
 #include "vws.hpp"
+#include "embed/raster_vws.hpp"
+#include "embed/rounded_rect_vws.hpp"
 
 namespace vw {
 namespace {
-
-alignas(4) constexpr std::uint8_t rounded_rect_vws[] = {
-#embed "shaders/rounded_rect.vws"
-};
-alignas(4) constexpr std::uint8_t raster_vws[] = {
-#embed "shaders/raster.vws"
-};
 
 std::span<const std::uint8_t> builtin_shader(std::string_view name) {
   if (name == "rounded_rect") return rounded_rect_vws;
