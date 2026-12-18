@@ -7,9 +7,9 @@ description: Как устроен код, как его собрать и пр�
 
 | Путь | Содержимое |
 | --- | --- |
-| `include/vw/` | публичный API на C++; `vw.hpp` подключает его целиком |
-| `src/` | библиотека: фронтенд Wayland, рендерер, текст и картинки, сервисы |
-| `src/lua/` | устаревший Lua-фронтенд |
+| `include/vw/` | публичный API на C++; `vw.hpp` подключает ядро и каждый слинкованный сервис |
+| `src/` | ядро (фронтенд Wayland, рендерер, текст и картинки) и по файлу на сервис |
+| `src/main.cpp`, `src/init.cpp` | команда `vw` |
 | `shaders/` | compute-шейдеры рендерера, встроенные как `.vws` |
 | `tools/` | `vw-shaderc` |
 | `examples/cpp/` | `bar`, `launcher`, `status`, `tasks` |
@@ -20,7 +20,6 @@ description: Как устроен код, как его собрать и пр�
 ```sh
 nix develop
 cmake -S . -B build -G Ninja && cmake --build build
-ctest --test-dir build        # smoke-тесты фронтенда
 ```
 
 Проект собирается clang; держите его без предупреждений под `-Wall -Wextra -Wpedantic`.

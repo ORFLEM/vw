@@ -47,7 +47,7 @@ const modules = [
   { group: ru ? 'Медиа' : 'Media', items: ['mpris', 'pipewire'], href: 'services/media' },
   { group: ru ? 'Система' : 'System', items: ['network', 'bluetooth', 'upower', 'brightness'], href: 'services/system' },
   { group: ru ? 'Композитор' : 'Compositor', items: ['zwwm', 'hyprland', 'capture'], href: 'compositor/overview' },
-  { group: ru ? 'Скрипты' : 'Script', items: [ru ? 'конфиги Lua' : 'Lua configs', ru ? 'горячая перезагрузка' : 'hot reload', 'QuickJS canvas'], href: 'lua/overview' },
+  { group: 'Facet', items: [ru ? 'декларативные виды' : 'declarative views', ru ? 'плагины' : 'plugins', 'vw-facetc'], href: 'facet/introduction' },
 ];
 ---
 
@@ -56,8 +56,8 @@ const modules = [
       <p class="eyebrow"><span class="dot"></span>libvw · Wayland × Vulkan</p>
       {ru ? <h1>Ваш рабочий стол, <em>нарисованный</em> на GPU.</h1> : <h1>Your desktop, <em>drawn</em> on the GPU.</h1>}
       <p class="hero-lede">{ru
-        ? 'vw строит панели, доки, центры уведомлений, лаунчеры, экраны блокировки и обычные окна. Описывайте поверхность на C++ или Lua в каждом кадре; vw хранит состояние, анимирует его и рисует через compute-шейдеры Vulkan.'
-        : 'vw builds bars, docks, notification centres, launchers, lock screens and ordinary windows. Describe a surface in C++ or Lua every frame; vw keeps state, animates it, and renders it with Vulkan compute.'}</p>
+        ? 'vw строит панели, доки, центры уведомлений, лаунчеры, экраны блокировки и обычные окна. Описывайте поверхность на C++ или Facet в каждом кадре; vw хранит состояние, анимирует его и рисует через compute-шейдеры Vulkan.'
+        : 'vw builds bars, docks, notification centres, launchers, lock screens and ordinary windows. Describe a surface in C++ or Facet every frame; vw keeps state, animates it, and renders it with Vulkan compute.'}</p>
       <div class="hero-actions">
         <a class="btn filled" href={url('start/first-surface')}>{ru ? 'Создать поверхность' : 'Build a surface'} <Icon name="arrow" /></a>
         <a class="btn tonal" href={url('examples')}>{ru ? 'Примеры' : 'See examples'}</a>
@@ -125,7 +125,7 @@ const modules = [
   <section class="band ways">
     <a class="way" href={url('start/installation')}><small>01</small><strong>{ru ? 'Установка' : 'Install'}</strong><span>{ru ? 'Nix dev shell, CMake, clang.' : 'Nix dev shell, CMake, clang.'}</span></a>
     <a class="way" href={url('guides/shells')}><small>02</small><strong>{ru ? 'Своя оболочка' : 'Build a shell'}</strong><span>{ru ? 'Layer-поверхности, exclusive zone, прозрачность для кликов.' : 'Layer surfaces, exclusive zones, click-through.'}</span></a>
-    <a class="way" href={url('lua/overview')}><small>03</small><strong>{ru ? 'Скрипты на Lua' : 'Script it in Lua'}</strong><span>{ru ? 'Конфиги с горячей перезагрузкой, те же виджеты.' : 'Hot-reloading configs, same widgets.'}</span></a>
+    <a class="way" href={url('facet/introduction')}><small>03</small><strong>{ru ? 'Виды на Facet' : 'Write it in Facet'}</strong><span>{ru ? 'Декларативные виды, компилируемые в C++.' : 'Declarative views, compiled to C++.'}</span></a>
   </section>
 
 <style is:global>

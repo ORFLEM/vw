@@ -15,6 +15,8 @@ app.on_event(vw::network::event_fd(), vw::network::drain_events)
    .on_event(vw::notifications::event_fd(), vw::notifications::drain_events);
 ```
 
+Each service is its own library, `vw::<name>`: a program that never calls one does not carry it. See [Services](/start/installation/#services).
+
 ## The pattern
 
 Each service runs on its own thread: vw's own D-Bus event loop for the D-Bus ones (NetworkManager, BlueZ, UPower, MPRIS, the tray, notifications), PipeWire's own loop, inotify for backlights, sockets for compositors. When its state changes it refreshes a snapshot and makes its event fd readable.

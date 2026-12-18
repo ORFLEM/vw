@@ -13,7 +13,7 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ```
 
-`nix build` собирает `libvw`, её заголовки, шейдеры и Lua-фронтенд `vw`; `nix run` запускает фронтенд.
+`nix build` собирает `libvw`, по библиотеке на каждый сервис, их заголовки, шейдеры и команду `vw`; `nix run` запускает `vw`, которая создаёт новые проекты.
 
 ## Новый проект
 
@@ -91,23 +91,24 @@ pkgs = import nixpkgs { inherit system; overlays = [ vw.overlays.default ]; };
 | --- | --- |
 | загрузчик и заголовки Vulkan | отрисовка |
 | freetype, fontconfig, harfbuzz | текст |
-| cairo | отрисовка SVG и canvas |
-| pipewire | звук |
+| cairo | отрисовка SVG, canvas, значки уведомлений и трея |
+| pipewire | звук, только с `VW_WITH_PIPEWIRE` |
 | libxkbcommon | клавиатуры |
 | pam | экраны блокировки |
-| quickjs | canvas на JavaScript |
+| quickjs | canvas на JavaScript, только с `VW_WITH_CANVAS` |
 | nlohmann_json | IPC композиторов |
-| Lua 5.4 | только с `VW_WITH_LUA` |
 
 ## Параметры сборки
 
 | Параметр | По умолчанию | Что делает |
 | --- | --- | --- |
+| `VW_ALL` | `OFF` | собирает всё: каждый сервис, canvas, Facet, примеры и команду `vw`, что бы ни говорили остальные параметры |
 | `VW_BUILD_EXAMPLES` | `ON` | собирает программы `vw-example-*` из `examples/cpp` |
 | `VW_WITH_FACET` | `OFF` | собирает [Facet](/ru/facet/setup/): `vw-facetc`, `<vw/facet.hpp>` и `facet_compile()` |
 | `VW_STATIC` | `OFF` | собирает `libvw.a`, которая влинковывается в вашу программу: оболочка поставляется одним бинарником, и ставить vw отдельно не нужно |
-| `VW_WITH_LUA` | `ON` | собирает устаревший Lua-фронтенд `vw` |
-| `BUILD_TESTING` | как в CTest | добавляет smoke-тесты фронтенда |
+| `VW_WITH_<SERVICE>` | `ON` | собирает `vw::<service>`, по одному на [сервис](#сервисы): `VW_WITH_MPRIS=OFF` исключает MPRIS из сборки |
+| `VW_WITH_CANVAS` | `ON` | собирает `ui.canvas()`, нужен QuickJS; без него `canvas()` бросает исключение |
+| `VW_BUILD_CLI` | `ON` | собирает команду `vw` (`--init`, `--init-nix`) |
 
 ## Подключение к своему проекту
 
@@ -120,3 +121,23 @@ target_link_libraries(my-shell PRIVATE vw::vw)
 ```
 
 В вашу сборку протекает только `nlohmann_json`; Wayland, Vulkan и библиотеки тулкита приватны. Собственные шейдеры vw встроены в библиотеку, так что во время работы ничего не нужно ставить или искать. Пакет также приносит `vw-shaderc` и `vw_compile_shader()` для [ваших собственных шейдеров](/ru/guides/shaders/).
+
+## Сервисы
+
+Каждый сервис — отдельная библиотека, поэтому программа несёт только те сервисы, которые использует. `vw::vw` линкует их все с `--as-needed`: сервис, который вы ни разу не вызываете, не попадает в бинарник, как и системная библиотека за ним. Подключите заголовок и пользуйтесь — перечислять ничего не нужно:
+
+```cpp
+#include <vw/vw.hpp>        // ядро
+#include <vw/mpris.hpp>     // в программу попадёт только этот сервис
+```
+
+Чтобы указать их явно, линкуйте `vw::core` и нужные сервисы:
+
+```cmake
+find_package(vw REQUIRED COMPONENTS mpris tray)
+target_link_libraries(my-bar PRIVATE vw::core vw::mpris vw::tray)
+```
+
+Сервисы: `vw::applications`, `vw::bluetooth`, `vw::brightness`, `vw::capture`, `vw::greetd`, `vw::hyprland`, `vw::mpris`, `vw::network`, `vw::notifications`, `vw::pipewire`, `vw::polkit`, `vw::tray`, `vw::upower`, `vw::zwwm`; заголовок каждого — `<vw/имя.hpp>`.
+
+Линковка сервиса определяет `VW_HAS_<SERVICE>` (а ядро определяет `VW_HAS_CANVAS`, если canvas собран), поэтому `<vw/vw.hpp>` подключает заголовки только слинкованных сервисов, а ваш код может их проверять.

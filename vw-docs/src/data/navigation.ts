@@ -60,10 +60,6 @@ export const tabs: Tab[] = [
         {label: 'Login (greetd)', slug: 'services/greetd'},
       ]},
     ]},
-    {label: 'Lua', icon: 'lua', items: [
-      {label: 'Lua configs', slug: 'lua/overview'},
-      {label: 'Module map', slug: 'lua/modules'},
-    ]},
     {label: 'Help', icon: 'help', items: [
       {label: 'Troubleshooting', slug: 'help/troubleshooting'},
       {label: 'Contributing', slug: 'help/contributing'},

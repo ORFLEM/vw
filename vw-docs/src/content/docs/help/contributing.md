@@ -7,9 +7,9 @@ description: How the code is laid out, how to build and check it, and how these 
 
 | Path | Contents |
 | --- | --- |
-| `include/vw/` | the public C++ API; `vw.hpp` includes all of it |
-| `src/` | the library: Wayland frontend, renderer, text and images, services |
-| `src/lua/` | the deprecated Lua frontend |
+| `include/vw/` | the public C++ API; `vw.hpp` includes the core and every linked service |
+| `src/` | the core (Wayland frontend, renderer, text and images) and one file per service |
+| `src/main.cpp`, `src/init.cpp` | the `vw` command |
 | `shaders/` | the renderer's compute shaders, embedded as `.vws` |
 | `tools/` | `vw-shaderc` |
 | `examples/cpp/` | `bar`, `launcher`, `status`, `tasks` |
@@ -20,7 +20,6 @@ description: How the code is laid out, how to build and check it, and how these 
 ```sh
 nix develop
 cmake -S . -B build -G Ninja && cmake --build build
-ctest --test-dir build        # frontend smoke tests
 ```
 
 The project builds with clang; keep it warning-free under `-Wall -Wextra -Wpedantic`.

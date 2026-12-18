@@ -4,7 +4,7 @@ description: A toolkit for the parts of a Wayland desktop that are not the compo
 ---
 import { Callout } from '../../../components/index.ts';
 
-vw is a C++23 library, `libvw`, plus an optional Lua frontend. You write a **build function** that describes a surface from scratch; vw turns it into a scene, renders it on the GPU and hands it to the compositor. It runs one event loop for any number of surfaces and wakes it from input, service events and timers — never from polling.
+vw is a C++23 library, `libvw`, with each system service in a library of its own. You write a **build function** that describes a surface from scratch; vw turns it into a scene, renders it on the GPU and hands it to the compositor. It runs one event loop for any number of surfaces and wakes it from input, service events and timers — never from polling.
 
 ## What you build with it
 
@@ -20,8 +20,8 @@ vw is a C++23 library, `libvw`, plus an optional Lua frontend. You write a **bui
 
 **Services as event sources.** Notifications (vw is the daemon), MPRIS, PipeWire, NetworkManager, BlueZ, UPower, backlights, the system tray, Hyprland and zwwm each expose an event fd. Hand it to the loop and your surfaces rebuild only when something changed.
 
-<Callout type="note" title="C++ first">
-The Lua frontend (the `vw` executable) still works and hot-reloads, but it is deprecated: new code should link `libvw` and use `vw::App`. Everything in these docs is C++ unless a page says otherwise.
+<Callout type="note" title="Pay for what you use">
+A program carries only the services it calls: the rest stay out of the binary, along with the libraries behind them. See [Services](/start/installation/#services).
 </Callout>
 
 ## What it is not

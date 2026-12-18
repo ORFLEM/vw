@@ -70,12 +70,6 @@ ui.rectangle({.width = 420, .height = 220, .color = vw::rgba(0x00000000),
                                 {.shader = "/path/to/blur.comp", .params = {0, 1, 8}}}});
 ```
 
-```lua
-base.rectangle({ width = 420, height = 220, shader_passes = {
-  { shader = "/path/to/blur.comp", params = { 1, 0, 8 } },
-  { shader = "/path/to/blur.comp", params = { 0, 1, 8 } },
-} })
-```
 
 Каждое чтение фона копирует всю поверхность, так что каждый читающий его проход стоит одинаково. Проход, шейдер которого не загрузился, пропускается, а не рисуется обычным прямоугольником.
 

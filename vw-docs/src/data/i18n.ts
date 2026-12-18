@@ -80,7 +80,7 @@ export function t(locale: Locale) {
   return strings[locale];
 }
 
-// Sidebar, tab and folder labels. Names of things (vw, zwwm, Facet, Lua…)
+// Sidebar, tab and folder labels. Names of things (vw, zwwm, Facet…)
 // stay as they are.
 const labels: Record<string, string> = {
   // tabs and sections
@@ -132,8 +132,6 @@ const labels: Record<string, string> = {
   'Network, Bluetooth, power': 'Сеть, Bluetooth, питание',
   'Processes and IPC': 'Процессы и IPC',
   'Login (greetd)': 'Вход (greetd)',
-  'Lua configs': 'Конфиги на Lua',
-  'Module map': 'Карта модулей',
   Troubleshooting: 'Решение проблем',
   Contributing: 'Участие в разработке',
   'Compositors and protocols': 'Композиторы и протоколы',

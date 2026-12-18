@@ -41,7 +41,7 @@ SIGINT and SIGTERM end `run()` cleanly.
 
 ## Lower level
 
-`vw::SceneSource` is the interface the loop drives: `build()` returns a `vw::Scene`, `event_sources()` lists fds, and `watch_directory()`/`affects(name)` let a source rebuild on file edits (the Lua frontend uses this for hot reload). `vw::run(source)` runs one. Most programs never need it.
+`vw::SceneSource` is the interface the loop drives: `build()` returns a `vw::Scene`, `event_sources()` lists fds, and `watch_directory()`/`affects(name)` let a source rebuild on file edits, for hot reload. `vw::run(source)` runs one. Most programs never need it.
 
 ## Host state
 

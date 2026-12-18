@@ -70,12 +70,6 @@ ui.rectangle({.width = 420, .height = 220, .color = vw::rgba(0x00000000),
                                 {.shader = "/path/to/blur.comp", .params = {0, 1, 8}}}});
 ```
 
-```lua
-base.rectangle({ width = 420, height = 220, shader_passes = {
-  { shader = "/path/to/blur.comp", params = { 1, 0, 8 } },
-  { shader = "/path/to/blur.comp", params = { 0, 1, 8 } },
-} })
-```
 
 Each backdrop read copies the whole surface, so it costs the same for every pass that reads it. A pass whose shader fails to load is skipped, not drawn as a plain rectangle.
 
