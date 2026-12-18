@@ -159,7 +159,8 @@ std::optional<std::pair<float, float>> jpeg_size(std::span<const std::uint8_t> b
         (marker >= 0xC9 && marker <= 0xCB);
     if (sof) {
       if (pos + 9 > bytes.size()) break;
-      detail::Reader r(bytes.subspan(pos + 3, 6));
+      // FF, marker, two length bytes, then precision, height, width.
+      detail::Reader r(bytes.subspan(pos + 4, 5));
       (void)r.u8();            // precision
       const std::uint32_t height = r.be16();
       const std::uint32_t width = r.be16();
@@ -235,8 +236,14 @@ std::optional<std::pair<float, float>> gif_size(std::span<const std::uint8_t> by
   return std::pair{static_cast<float>(r.le16()), static_cast<float>(r.le16())};
 }
 
+// TGA has no signature: only a header that reads as one counts, or any
+// other file would get its bytes taken for a size.
 std::optional<std::pair<float, float>> tga_size(std::span<const std::uint8_t> bytes) {
   if (bytes.size() < 18) return std::nullopt;
+  const std::uint8_t map = bytes[1], type = bytes[2], depth = bytes[16];
+  if (map > 1 || !(type == 1 || type == 2 || type == 3 || type == 9 || type == 10 || type == 11) ||
+      !(depth == 8 || depth == 15 || depth == 16 || depth == 24 || depth == 32))
+    return std::nullopt;
   detail::Reader r(bytes.subspan(12, 4));
   return std::pair{static_cast<float>(r.le16()), static_cast<float>(r.le16())};
 }
@@ -972,8 +979,15 @@ std::optional<std::pair<float, float>> image_size(const std::filesystem::path& p
     const std::vector<std::uint8_t> head = read_prefix(path, 64);
     const std::span<const std::uint8_t> bytes(head);
     if (auto size = png_size(bytes)) return size;
-    if (auto size = jpeg_size(bytes)) return size;
-    if (auto size = webp_size(bytes)) return size;
+    if (bytes.size() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8) {
+      // EXIF and colour profiles come before the frame header and can run
+      // to megabytes: read on until it turns up.
+      if (auto size = jpeg_size(bytes)) return size;
+      for (std::size_t n = 64U * 1024U; n <= 16U * 1024U * 1024U; n *= 4)
+        if (auto size = jpeg_size(read_prefix(path, n))) return size;
+    } else if (auto size = webp_size(bytes)) {
+      return size;
+    }
     if (auto size = bmp_size(bytes)) return size;
     if (auto size = gif_size(bytes)) return size;
     if (auto size = tga_size(bytes)) return size;
