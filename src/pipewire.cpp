@@ -3,6 +3,7 @@
 #include <pipewire/pipewire.h>
 #include <pipewire/extensions/metadata.h>
 #include <spa/param/props.h>
+#include <spa/param/route.h>
 #include <spa/pod/builder.h>
 #include <spa/pod/iter.h>
 #include <nlohmann/json.hpp>
@@ -50,6 +51,14 @@ class Pipewire {
     spa_hook listener{};
     AudioNode state;
     bool writable = false;
+    std::optional<std::uint32_t> device;
+    std::optional<int> profile_device;
+  };
+  struct Device {
+    pw_device* proxy = nullptr;
+    spa_hook listener{};
+    bool writable = false;
+    std::map<int, int> routes;
   };
   struct Metadata { pw_metadata* proxy = nullptr; spa_hook listener{}; };
   struct LoopLock {
@@ -160,17 +169,10 @@ class Pipewire {
     const double old = linear_volume(node->state);
     for (auto& channel : channels)
       channel = static_cast<float>(old > 0.000001 ? channel * target / old : target);
-    alignas(8) std::array<std::byte, 4096> data{};
-    spa_pod_builder builder{};
-    spa_pod_builder_init(&builder, data.data(), data.size());
-    spa_pod_frame frame{};
-    spa_pod_builder_push_object(&builder, &frame, SPA_TYPE_OBJECT_Props, SPA_PARAM_Props);
-    spa_pod_builder_prop(&builder, SPA_PROP_channelVolumes, 0);
-    spa_pod_builder_array(&builder, sizeof(float), SPA_TYPE_Float, channels.size(), channels.data());
-    auto* parameter = static_cast<spa_pod*>(spa_pod_builder_pop(&builder, &frame));
-    if (parameter == nullptr) return {false, "could not encode volume parameters"};
-    const int status = pw_node_set_param(node->proxy, SPA_PARAM_Props, 0, parameter);
-    return {status >= 0, status < 0 ? std::strerror(-status) : ""};
+    return apply(*node, [&](spa_pod_builder& builder) {
+      spa_pod_builder_prop(&builder, SPA_PROP_channelVolumes, 0);
+      spa_pod_builder_array(&builder, sizeof(float), SPA_TYPE_Float, channels.size(), channels.data());
+    });
   }
   std::pair<bool, std::string> set_mute(std::uint32_t id, std::optional<bool> mute) {
     if (!start()) return {false, error()};
@@ -179,17 +181,11 @@ class Pipewire {
     if (found == nodes_.end()) return {false, "audio node was not found"};
     const auto& node = found->second;
     if (!node->state.can_control) return {false, "audio node has no writable mute controls"};
-    alignas(8) std::array<std::byte, 128> data{};
-    spa_pod_builder builder{};
-    spa_pod_builder_init(&builder, data.data(), data.size());
-    spa_pod_frame frame{};
-    spa_pod_builder_push_object(&builder, &frame, SPA_TYPE_OBJECT_Props, SPA_PARAM_Props);
-    spa_pod_builder_prop(&builder, SPA_PROP_mute, 0);
-    spa_pod_builder_bool(&builder, mute.value_or(!node->state.muted));
-    auto* parameter = static_cast<spa_pod*>(spa_pod_builder_pop(&builder, &frame));
-    if (parameter == nullptr) return {false, "could not encode mute parameters"};
-    const int status = pw_node_set_param(node->proxy, SPA_PARAM_Props, 0, parameter);
-    return {status >= 0, status < 0 ? std::strerror(-status) : ""};
+    const bool muted = mute.value_or(!node->state.muted);
+    return apply(*node, [&](spa_pod_builder& builder) {
+      spa_pod_builder_prop(&builder, SPA_PROP_mute, 0);
+      spa_pod_builder_bool(&builder, muted);
+    });
   }
   std::pair<bool, std::string> set_default(std::uint32_t id, bool input) {
     if (!start()) return {false, error()};
@@ -206,6 +202,44 @@ class Pipewire {
   }
 
  private:
+  template <typename Write>
+  std::pair<bool, std::string> apply(const Bound& node, Write write) {
+    Device* device = nullptr;
+    int route = -1;
+    if (node.device && node.profile_device)
+      if (const auto found = devices_.find(*node.device); found != devices_.end() && found->second->writable)
+        if (const auto index = found->second->routes.find(*node.profile_device); index != found->second->routes.end()) {
+          device = found->second.get();
+          route = index->second;
+        }
+    alignas(8) std::array<std::byte, 4096> data{};
+    spa_pod_builder builder{};
+    spa_pod_builder_init(&builder, data.data(), data.size());
+    spa_pod_frame outer{}, props{};
+    if (device != nullptr) {
+      spa_pod_builder_push_object(&builder, &outer, SPA_TYPE_OBJECT_ParamRoute, SPA_PARAM_Route);
+      spa_pod_builder_prop(&builder, SPA_PARAM_ROUTE_index, 0);
+      spa_pod_builder_int(&builder, route);
+      spa_pod_builder_prop(&builder, SPA_PARAM_ROUTE_device, 0);
+      spa_pod_builder_int(&builder, *node.profile_device);
+      spa_pod_builder_prop(&builder, SPA_PARAM_ROUTE_props, 0);
+    }
+    spa_pod_builder_push_object(&builder, &props, SPA_TYPE_OBJECT_Props,
+                                device != nullptr ? SPA_PARAM_Route : SPA_PARAM_Props);
+    write(builder);
+    auto* parameter = static_cast<spa_pod*>(spa_pod_builder_pop(&builder, &props));
+    if (device != nullptr) {
+      spa_pod_builder_prop(&builder, SPA_PARAM_ROUTE_save, 0);
+      spa_pod_builder_bool(&builder, true);
+      parameter = static_cast<spa_pod*>(spa_pod_builder_pop(&builder, &outer));
+    }
+    if (parameter == nullptr || builder.state.offset > data.size()) return {false, "could not encode audio parameters"};
+    const int status = device != nullptr
+        ? pw_device_set_param(device->proxy, SPA_PARAM_Route, 0, parameter)
+        : pw_node_set_param(node.proxy, SPA_PARAM_Props, 0, parameter);
+    return {status >= 0, status < 0 ? std::strerror(-status) : ""};
+  }
+
   void watch(int fd) const {
     epoll_event event{};
     event.events = EPOLLIN;
@@ -349,12 +383,23 @@ class Pipewire {
     const char* text = properties == nullptr ? nullptr : spa_dict_lookup(properties, key);
     if (text != nullptr) value = text;
   }
+  template <typename Number>
+  static void update(std::optional<Number>& value, const spa_dict* properties, const char* key) {
+    const char* text = properties == nullptr ? nullptr : spa_dict_lookup(properties, key);
+    if (text == nullptr) return;
+    char* end = nullptr;
+    errno = 0;
+    const long long number = std::strtoll(text, &end, 10);
+    if (end != text && *end == '\0' && errno == 0 && number >= 0) value = static_cast<Number>(number);
+  }
   static void node_info(void* data, const pw_node_info* info) {
     auto* node = static_cast<Bound*>(data);
     const AudioNode previous = node->state;
     update(node->state.name, info->props, PW_KEY_NODE_NAME);
     update(node->state.description, info->props, PW_KEY_NODE_DESCRIPTION);
     update(node->state.app_name, info->props, PW_KEY_APP_NAME);
+    update(node->device, info->props, PW_KEY_DEVICE_ID);
+    update(node->profile_device, info->props, "card.profile.device");
     node->state.state = pw_node_state_as_string(info->state);
     if (info->change_mask & PW_NODE_CHANGE_MASK_PARAMS) {
       node->state.can_control = false;
@@ -390,6 +435,16 @@ class Pipewire {
     }
     if (node->state != previous) node->self->publish();
   }
+  static void device_param(void* data, int, std::uint32_t id, std::uint32_t, std::uint32_t,
+                           const spa_pod* parameter) {
+    if (id != SPA_PARAM_Route || parameter == nullptr || !spa_pod_is_object(parameter)) return;
+    const auto* index = spa_pod_find_prop(parameter, nullptr, SPA_PARAM_ROUTE_index);
+    const auto* device = spa_pod_find_prop(parameter, nullptr, SPA_PARAM_ROUTE_device);
+    int route = 0, profile_device = 0;
+    if (index == nullptr || device == nullptr || spa_pod_get_int(&index->value, &route) < 0 ||
+        spa_pod_get_int(&device->value, &profile_device) < 0) return;
+    static_cast<Device*>(data)->routes[profile_device] = route;
+  }
   static int metadata_property(void* data, std::uint32_t subject, const char* key,
                                 const char*, const char* value) {
     auto* self = static_cast<Pipewire*>(data);
@@ -421,6 +476,8 @@ class Pipewire {
       update(node->state.name, properties, PW_KEY_NODE_NAME);
       update(node->state.description, properties, PW_KEY_NODE_DESCRIPTION);
       update(node->state.app_name, properties, PW_KEY_APP_NAME);
+      update(node->device, properties, PW_KEY_DEVICE_ID);
+      update(node->profile_device, properties, "card.profile.device");
       if (node->state.description.empty()) node->state.description = node->state.name;
       node->writable = (permissions & PW_PERM_W) != 0;
       node->proxy = static_cast<pw_node*>(pw_registry_bind(self->registry_, id, type,
@@ -436,6 +493,23 @@ class Pipewire {
       pw_node_enum_params(node->proxy, 0, SPA_PARAM_Props, 0, UINT32_MAX, nullptr);
       self->nodes_[id] = std::move(node);
       self->publish();
+    } else if (std::strcmp(type, PW_TYPE_INTERFACE_Device) == 0) {
+      const char* media = properties == nullptr ? nullptr : spa_dict_lookup(properties, PW_KEY_MEDIA_CLASS);
+      if (media == nullptr || std::strcmp(media, "Audio/Device") != 0) return;
+      auto device = std::make_unique<Device>();
+      device->writable = (permissions & PW_PERM_W) != 0;
+      device->proxy = static_cast<pw_device*>(pw_registry_bind(self->registry_, id, type,
+                                                              std::min<std::uint32_t>(version, PW_VERSION_DEVICE), 0));
+      if (device->proxy == nullptr) return;
+      static const pw_device_events events = [] {
+        pw_device_events result{}; result.version = PW_VERSION_DEVICE_EVENTS;
+        result.param = device_param; return result;
+      }();
+      pw_device_add_listener(device->proxy, &device->listener, &events, device.get());
+      std::uint32_t parameters[] = {SPA_PARAM_Route};
+      pw_device_subscribe_params(device->proxy, parameters, 1);
+      pw_device_enum_params(device->proxy, 0, SPA_PARAM_Route, 0, UINT32_MAX, nullptr);
+      self->devices_[id] = std::move(device);
     } else if (std::strcmp(type, PW_TYPE_INTERFACE_Metadata) == 0) {
       const char* name = properties == nullptr ? nullptr : spa_dict_lookup(properties, PW_KEY_METADATA_NAME);
       if (name == nullptr || std::strcmp(name, "default") != 0) return;
@@ -460,6 +534,11 @@ class Pipewire {
       self->nodes_.erase(found);
       changed = true;
     }
+    if (const auto found = self->devices_.find(id); found != self->devices_.end()) {
+      spa_hook_remove(&found->second->listener);
+      pw_proxy_destroy(reinterpret_cast<pw_proxy*>(found->second->proxy));
+      self->devices_.erase(found);
+    }
     if (const auto found = self->metadata_.find(id); found != self->metadata_.end()) {
       spa_hook_remove(&found->second->listener);
       pw_proxy_destroy(reinterpret_cast<pw_proxy*>(found->second->proxy));
@@ -478,6 +557,11 @@ class Pipewire {
       pw_proxy_destroy(reinterpret_cast<pw_proxy*>(node->proxy));
     }
     nodes_.clear();
+    for (auto& [id, device] : devices_) {
+      spa_hook_remove(&device->listener);
+      pw_proxy_destroy(reinterpret_cast<pw_proxy*>(device->proxy));
+    }
+    devices_.clear();
     for (auto& [id, metadata] : metadata_) {
       spa_hook_remove(&metadata->listener);
       pw_proxy_destroy(reinterpret_cast<pw_proxy*>(metadata->proxy));
@@ -513,6 +597,7 @@ class Pipewire {
   int rounds_ = 0;
   bool synced_ = false;
   std::map<std::uint32_t, std::unique_ptr<Bound>> nodes_;
+  std::map<std::uint32_t, std::unique_ptr<Device>> devices_;
   std::map<std::uint32_t, std::unique_ptr<Metadata>> metadata_;
   std::string default_sink_, default_source_;
   // Shared with readers.
