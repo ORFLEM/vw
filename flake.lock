@@ -25,11 +25,11 @@
     "zwwm": {
       "flake": false,
       "locked": {
-        "lastModified": 1797631607,
-        "narHash": "sha256-kHvxDODJb7veH6uQkvm9Rr06HvNosW/qkH4RO60gDRo=",
+        "lastModified": 1797690653,
+        "narHash": "sha256-Qp0TSxQOU4E9xy6b2X+mKiROhnvClwghRnIa5hTQeTI=",
         "owner": "zwwmWM",
         "repo": "zwwm",
-        "rev": "c1be1cc5d1ca80de855592d32df7f2d79d43951b",
+        "rev": "11c86d411f34741bd3aa4d19b592d8eef9eb3889",
         "type": "github"
       },
       "original": {
